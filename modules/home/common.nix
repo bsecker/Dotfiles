@@ -92,9 +92,9 @@ in
   programs.opencode = {
     enable = true;
     package = pkgs-unstable.opencode.overrideAttrs (oldAttrs: {
-      # Correct the dependency hash for OpenCode 2.2.5 in the pinned nixpkgs.
+      # Correct the dependency hash for OpenCode 2.3.0 in the pinned nixpkgs.
       node_modules = oldAttrs.node_modules.overrideAttrs {
-        outputHash = "sha256-prx9dX7kUvs/E3zopkaPk5LXh3xJAy5sZeum/W8L7cA=";
+        outputHash = "sha256-zaRjXditlZ8C741SeBv8n0ChlfYFrD/l0fKcuo2dxrI=";
       };
     });
     enableMcpIntegration = true;
