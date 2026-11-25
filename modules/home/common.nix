@@ -52,10 +52,10 @@ in
     htop
     btop
     dive
-    git-town
     gen-kubeconfig
 
     # things I generally want to be more on the bleeding edge on
+    pkgs-unstable.git-town
     pkgs-unstable.claude-code
     pkgs-unstable.devenv
     pkgs-unstable.codex
@@ -70,7 +70,6 @@ in
     tree-sitter
     neovim
     gcc # required for lazyvim treesitter to work, is there a better way than installing gcc globally?
-    lazygit
     nodejs # Mason needs npm to install LSP servers (yaml-ls, pyright, dockerfile-ls, etc.)
   ];
 
@@ -123,6 +122,17 @@ in
       };
       push.autoSetupRemote = true;
     };
+  };
+
+  # use difftastic within lazygit
+  programs.lazygit = {
+    enable = true;
+    settings.git.diffRenderers = [
+      {
+        type = "extDiff";
+        command = "${pkgs.difftastic}/bin/difft --color=always --background={{colorScheme}} --context={{diffContext}} --width={{width}}";
+      }
+    ];
   };
 
   programs.difftastic = {
