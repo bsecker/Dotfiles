@@ -175,6 +175,7 @@ button {
 #idle_inhibitor:hover,
 #custom-swaync:hover,
 #backlight:hover,
+#custom-audio-switcher:hover,
 #wireplumber:hover {
   color: @color1;
 }
@@ -214,6 +215,7 @@ button {
 
 /* Remaining Modules */
 #backlight,
+#custom-audio-switcher,
 #wireplumber {
   padding: 0 5px;
 }

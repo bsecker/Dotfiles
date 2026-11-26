@@ -49,6 +49,7 @@ in
       kitty
       fuzzel
       waybar
+      pavucontrol
       mako
       cfg.swaylockPackage
       brightnessctl

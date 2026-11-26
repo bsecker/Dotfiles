@@ -8,6 +8,7 @@ in
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")
     ../modules/nixos/niri-session.nix
+    ../modules/nixos/heos-speakers.nix
   ];
 
   # Boot and hardware
@@ -102,6 +103,7 @@ in
       pkgs.unzip
       pkgs.qbittorrent
       pkgs.vlc
+      pkgs.spotify
     ];
 
     # Niri host-specific settings

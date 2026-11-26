@@ -104,7 +104,7 @@
 
     "group/system": {
       "orientation": "horizontal",
-      "modules": ["custom/openbracket", "wireplumber", "custom/split", "backlight", "custom/network", "custom/bluetooth", "battery", "clock", "custom/power", "custom/closebracket"]
+      "modules": ["custom/openbracket", "wireplumber", "custom/audio-switcher", "custom/split", "backlight", "custom/network", "custom/bluetooth", "battery", "clock", "custom/power", "custom/closebracket"]
     },
     "clock": {
       "format": "{:%Y/%m/%d %H:%M}",
@@ -116,6 +116,12 @@
       "format-muted": "󰖁",
       "format-icons": ["  ", "  ", "  "],
       "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    },
+    "custom/audio-switcher": {
+      "format": "󰓃",
+      "tooltip": true,
+      "tooltip-format": "Switch audio output",
+      "on-click": "pavucontrol --tab=3"
     },
     "backlight": {
       "device": "intel_backlight",
