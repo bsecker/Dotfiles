@@ -93,7 +93,7 @@ in
     package = pkgs-unstable.opencode.overrideAttrs (oldAttrs: {
       # Correct the dependency hash for OpenCode 2.3.0 in the pinned nixpkgs.
       node_modules = oldAttrs.node_modules.overrideAttrs {
-        outputHash = "sha256-zaRjXditlZ8C741SeBv8n0ChlfYFrD/l0fKcuo2dxrI=";
+        outputHash = "sha256-6YbmA85jk5ag43cukmb+XNTEmxijyXZQ6SA8fFNa9Ks=";
       };
     });
     enableMcpIntegration = true;
