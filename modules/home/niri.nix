@@ -83,6 +83,11 @@ in
       Install.WantedBy = [ "timers.target" ];
     };
 
+    xdg.configFile."kitty/kitty.conf".text = ''
+      include current-theme.conf
+      allow_remote_control socket-only
+      listen_on unix:''${XDG_RUNTIME_DIR}/kitty-{kitty_pid}
+    '';
     xdg.configFile."niri/config.kdl".text = ''
       include "${../../xdg/niri/common.kdl}"
       include "${cfg.hostConfig}"
