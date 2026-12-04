@@ -80,6 +80,10 @@ in
   nixpkgs.config.allowUnfree = true;
   services.openssh.enable = true;
 
+#   systemd.sleep.settings.Sleep = {
+#     HibernateDelaySec = "1h";
+# };
+
   system.stateVersion = "26.05";
 
   # Home Manager: desktop-specific user configuration
