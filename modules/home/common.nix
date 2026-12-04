@@ -29,6 +29,7 @@ in
   home.homeDirectory = homeDir;
   home.stateVersion = "25.11";
   home.sessionPath = [ "$HOME/.local/bin" ];
+  home.sessionVariables.EDITOR = "nvim";
   home.sessionVariables.SUDO_PROMPT = builtins.readFile ../../sudoers.lecture;
 
   home.packages = with pkgs; [
