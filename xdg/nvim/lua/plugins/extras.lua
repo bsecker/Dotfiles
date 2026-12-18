@@ -37,7 +37,7 @@ return {
         rg_opts = [[--color=never --files -g "!.git" -g "!.jj" -g "!applications/PX4-Autopilot/**"]],
       },
       grep = {
-        rg_opts = "--column --line-number --no-heading --color=always --smart-case --max-columns=4096 --glob '!applications/PX4-Autopilot/**' -e",
+        rg_opts = "--column --line-number --no-heading --color=always --smart-case --max-columns=4096 --glob '!applications/PX4-Autopilot/**' --glob '!uv.lock' -e",
       },
     },
   },
