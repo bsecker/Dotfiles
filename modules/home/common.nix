@@ -1,7 +1,6 @@
 {
   pkgs,
   pkgs-unstable,
-  hunk,
   username,
   homeDir,
   gitEmail,
@@ -21,10 +20,6 @@ let
   };
 in
 {
-  imports = [
-    hunk.homeManagerModules.default
-  ];
-
   home.username = username;
   home.homeDirectory = homeDir;
   home.stateVersion = "25.11";
@@ -75,10 +70,6 @@ in
   ];
 
   programs.home-manager.enable = true;
-  programs.hunk = {
-    enable = true;
-    enableGitIntegration = true;
-  };
   programs.worktrunk = {
     enable = true;
     package = pkgs-unstable.worktrunk;
