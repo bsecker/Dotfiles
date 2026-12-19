@@ -1,4 +1,4 @@
-{ config, lib, modulesPath, pkgs, zen-browser, ... }:
+{ config, inputs, lib, modulesPath, pkgs, zen-browser, ... }:
 let
   username = "benjamin";
   homeDir = "/home/${username}";
@@ -6,6 +6,7 @@ in
 {
   # Host modules
   imports = [
+    inputs.luciole.nixosModules.default
     (modulesPath + "/installer/scan/not-detected.nix")
     ../modules/nixos/niri-session.nix
     ../modules/nixos/heos-speakers.nix
@@ -53,6 +54,11 @@ in
   hardware.bluetooth.enable = true;
   services.blueman.enable = true;
 
+  # Prevent the Microsoft mouse receiver from waking the desktop.
+  services.udev.extraRules = ''
+    ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="07fd", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
+  '';
+
   # Host identity, networking, and locale
   networking.hostName = "BenjaminDesktop-NixOS";
   networking.networkmanager.enable = true;
@@ -73,6 +79,9 @@ in
 
   programs.steam.enable = true;
   services.tailscale.enable = true;
+  services.zerotierone.enable = true;
+  programs.luciole.enable = true;
+  services.gvfs.enable = true; # needed for luciole to use network stores
 
   services.ollama = {
     enable = true;
@@ -108,18 +117,19 @@ in
     imports = [ ../modules/home/linux.nix ../modules/home/niri.nix ];
 
     # Desktop applications
-    home.packages = [
-      pkgs.firefox-bin
+    home.packages = with pkgs; [
+      firefox-bin
       zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.default
-      pkgs.discord
-      pkgs.godot
-      pkgs.obsidian
-      pkgs.feh
-      pkgs.krita
-      pkgs.unzip
-      pkgs.qbittorrent
-      pkgs.vlc
-      pkgs.spotify
+      discord
+      godot
+      obsidian
+      feh
+      krita
+      unzip
+      qbittorrent
+      vlc
+      spotify
+      prismlauncher
     ];
 
     # Niri host-specific settings

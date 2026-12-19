@@ -11,16 +11,13 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
     home-manager-darwin.url = "github:nix-community/home-manager/master";
     home-manager-darwin.inputs.nixpkgs.follows = "nixpkgs-darwin";
-    hunk = {
-      url = "github:modem-dev/hunk";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    luciole.url = "github:noctalia-dev/luciole";
     zen-browser = {
       url = "github:youwen5/zen-browser-flake";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
-  outputs = inputs@{ self, nix-darwin, nixpkgs, nixpkgs-unstable, home-manager, home-manager-darwin, hunk, zen-browser, ... }:
+  outputs = inputs@{ self, nix-darwin, nixpkgs, nixpkgs-unstable, home-manager, home-manager-darwin, zen-browser, ... }:
   let
     unstableFor = system: import nixpkgs-unstable { inherit system; config.allowUnfree = true; };
     homeManagerIntegration = {
@@ -32,14 +29,12 @@
       specialArgs = {
         inherit self;
         pkgs-unstable = unstableFor "aarch64-darwin";
-        inherit hunk;
       };
       modules = [
         ./modules/darwin/base.nix
         home-manager-darwin.darwinModules.home-manager
         homeManagerIntegration
         { home-manager.extraSpecialArgs = {
-            inherit hunk;
             pkgs-unstable = unstableFor "aarch64-darwin";
           };
         }
@@ -50,14 +45,13 @@
     mkNixOSSystem = { system ? "x86_64-linux", hostModule }: nixpkgs.lib.nixosSystem {
       inherit system;
       specialArgs = {
-        inherit self hunk zen-browser;
+        inherit self inputs zen-browser;
         pkgs-unstable = unstableFor system;
       };
       modules = [
         home-manager.nixosModules.home-manager
         homeManagerIntegration
         { home-manager.extraSpecialArgs = {
-            inherit hunk;
             pkgs-unstable = unstableFor system;
           };
         }
@@ -74,7 +68,6 @@
       };
       extraSpecialArgs = {
         pkgs-unstable = unstableFor system;
-        inherit hunk;
       };
       modules = [
         hostModule
