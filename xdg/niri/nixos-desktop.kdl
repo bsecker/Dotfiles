@@ -1,8 +1,14 @@
 // Desktop monitors. Keep hardware-specific settings out of common.kdl.
 output "Samsung Electric Company LS49AG95 HNTW500047" {
-    mode "5120x1440@119.999"
+    mode "2560x1440@119.998"
     scale 1
-    position x=5376 y=000
+    position x=2560 y=0
+}
+
+output "HDMI-A-1" {
+    mode "2560x1440@119.998"
+    scale 1
+    position x=0 y=0
 }
 
 output "Philips Consumer Electronics Company PHL 346E2C UK02522036043" {

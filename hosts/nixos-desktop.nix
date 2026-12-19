@@ -74,10 +74,22 @@ in
   programs.steam.enable = true;
   services.tailscale.enable = true;
 
+  services.ollama = {
+    enable = true;
+    package = pkgs.ollama-cuda;
+  };
+
 
   # NixOS system settings
   programs.nix-ld.enable = true;
   nixpkgs.config.allowUnfree = true;
+
+  # override btop to enable CUDA support
+  nixpkgs.overlays = [
+    (_final: prev: {
+      btop = prev.btop.override { cudaSupport = true; };
+    })
+  ];
   services.openssh.enable = true;
 
 #   systemd.sleep.settings.Sleep = {
