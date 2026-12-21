@@ -1,4 +1,4 @@
-{ config, inputs, lib, modulesPath, pkgs, zen-browser, ... }:
+{ config, inputs, lib, modulesPath, pkgs, pkgs-unstable, zen-browser, ... }:
 let
   username = "benjamin";
   homeDir = "/home/${username}";
@@ -122,7 +122,7 @@ in
       zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.default
       discord
       godot
-      obsidian
+      pkgs-unstable.obsidian
       feh
       krita
       unzip
