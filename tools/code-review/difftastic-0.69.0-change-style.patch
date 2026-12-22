@@ -1,0 +1,566 @@
+AI generated file, delete comment if you can vouch for the code
+
+Difftastic 0.69.0: opt-in syntax foregrounds with change backgrounds.
+
+MIT License
+
+Copyright (c) 2021-2025 Wilfred Hughes
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+diff --git a/difft.1 b/difft.1
+index b092f56c5..c1d3bc447 100644
+--- a/difft.1
++++ b/difft.1
+@@ -28,6 +28,13 @@ Difftastic will prefer brighter colours on dark backgrounds.
+ \f[B]\-\-byte\-limit\f[R] \f[I]LIMIT\f[R]
+ Use a line\-oriented diff if either input file exceeds this size.
+ .TP
++\f[B]\-\-change\-style\f[R] \f[I]foreground/background\f[R]
++Use red/green foregrounds (the default) or muted red/green backgrounds for
++changed spans.
++Backgrounds preserve syntax foreground colours and require true-colour
++support.
++Also configurable with \f[B]DFT_CHANGE_STYLE\f[R].
++.TP
+ \f[B]\-\-check\-only\f[R]
+ Report whether there are any changes, but don\[cq]t calculate them.
+ Much faster.
+diff --git a/difft.1.md b/difft.1.md
+index a993cc442..4a2e565d3 100644
+--- a/difft.1.md
++++ b/difft.1.md
+@@ -37,6 +37,12 @@ OPTIONS
+
+ : Use a line-oriented diff if either input file exceeds this size.
+
++**\-\-change-style** _foreground/background_
++
++: Use red/green foregrounds (the default) or muted red/green backgrounds for
++  changed spans. Backgrounds preserve syntax foreground colours and require
++  true-colour support. Also configurable with **DFT_CHANGE_STYLE**.
++
+ **\-\-check-only**
+
+ : Report whether there are any changes, but don't calculate them. Much faster.
+diff --git a/manual/src/usage.md b/manual/src/usage.md
+index fb30ba9a6..64a778fd7 100644
+--- a/manual/src/usage.md
++++ b/manual/src/usage.md
+@@ -66,6 +66,11 @@ environment variable. For example, `DFT_BACKGROUND=light` is equivalent to
+ Environment variables are often useful when using VCS tools like git,
+ because they invoke the `difft` binary directly.
+
++Use `--change-style=background` (or `DFT_CHANGE_STYLE=background`) to
++preserve syntax foreground colours on changed spans and mark changes with
++muted red/green backgrounds instead. This requires a true-colour terminal.
++The default, `foreground`, uses red/green foregrounds for changed spans.
++
+ For a full list of configuration options, see `--help`.
+
+ ```
+diff --git a/sample_files/cli_tests/change_style_1.js b/sample_files/cli_tests/change_style_1.js
+new file mode 100644
+index 000000000..9aa9512f1
+--- /dev/null
++++ b/sample_files/cli_tests/change_style_1.js
+@@ -0,0 +1,3 @@
++console.log('same');
++const value = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
++console.log(value);
+diff --git a/sample_files/cli_tests/change_style_2.js b/sample_files/cli_tests/change_style_2.js
+new file mode 100644
+index 000000000..5e5713264
+--- /dev/null
++++ b/sample_files/cli_tests/change_style_2.js
+@@ -0,0 +1,3 @@
++console.log('same');
++const value = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
++console.log(value);
+diff --git a/src/display/inline.rs b/src/display/inline.rs
+index d04eed8dd..d360aa009 100644
+--- a/src/display/inline.rs
++++ b/src/display/inline.rs
+@@ -24,22 +24,8 @@ pub(crate) fn print(
+ ) {
+     let (lhs_colored_lines, rhs_colored_lines) = if display_options.use_color {
+         (
+-            apply_colors(
+-                lhs_src,
+-                Side::Left,
+-                display_options.syntax_highlight,
+-                file_format,
+-                display_options.background_color,
+-                lhs_mps,
+-            ),
+-            apply_colors(
+-                rhs_src,
+-                Side::Right,
+-                display_options.syntax_highlight,
+-                file_format,
+-                display_options.background_color,
+-                rhs_mps,
+-            ),
++            apply_colors(lhs_src, Side::Left, file_format, display_options, lhs_mps),
++            apply_colors(rhs_src, Side::Right, file_format, display_options, rhs_mps),
+         )
+     } else {
+         (
+diff --git a/src/display/side_by_side.rs b/src/display/side_by_side.rs
+index d196da460..9e92b7667 100644
+--- a/src/display/side_by_side.rs
++++ b/src/display/side_by_side.rs
+@@ -10,7 +10,7 @@ use crate::display::context::all_matched_lines_filled;
+ use crate::display::hunks::{matched_lines_indexes_for_hunk, Hunk};
+ use crate::display::style::{
+     self, apply_colors, apply_line_number_color, color_positions, novel_style, replace_tabs,
+-    split_and_apply, width_respecting_tabs, BackgroundColor,
++    split_and_apply, width_respecting_tabs,
+ };
+ use crate::hash::{DftHashMap, DftHashSet};
+ use crate::lines::{format_line_num, split_on_newlines};
+@@ -275,8 +275,7 @@ pub(crate) fn lines_with_novel(
+ /// Calculate positions of highlights on both sides. This includes
+ /// both syntax highlighting and added/removed content highlighting.
+ fn highlight_positions(
+-    background: BackgroundColor,
+-    syntax_highlight: bool,
++    display_options: &DisplayOptions,
+     file_format: &FileFormat,
+     lhs_mps: &[MatchedPos],
+     rhs_mps: &[MatchedPos],
+@@ -284,13 +283,7 @@ fn highlight_positions(
+     DftHashMap<LineNumber, Vec<(SingleLineSpan, Style)>>,
+     DftHashMap<LineNumber, Vec<(SingleLineSpan, Style)>>,
+ ) {
+-    let lhs_positions = color_positions(
+-        Side::Left,
+-        background,
+-        syntax_highlight,
+-        file_format,
+-        lhs_mps,
+-    );
++    let lhs_positions = color_positions(Side::Left, display_options, file_format, lhs_mps);
+     // Preallocate the hashmap assuming the average line will have 2 items on it.
+     let mut lhs_styles: DftHashMap<LineNumber, Vec<(SingleLineSpan, Style)>> =
+         DftHashMap::default();
+@@ -299,13 +292,7 @@ fn highlight_positions(
+         styles.push((span, style));
+     }
+
+-    let rhs_positions = color_positions(
+-        Side::Right,
+-        background,
+-        syntax_highlight,
+-        file_format,
+-        rhs_mps,
+-    );
++    let rhs_positions = color_positions(Side::Right, display_options, file_format, rhs_mps);
+     let mut rhs_styles: DftHashMap<LineNumber, Vec<(SingleLineSpan, Style)>> =
+         DftHashMap::default();
+     for (span, style) in rhs_positions {
+@@ -451,22 +438,8 @@ pub(crate) fn print(
+
+     let (lhs_colored_lines, rhs_colored_lines) = if display_options.use_color {
+         (
+-            apply_colors(
+-                lhs_src,
+-                Side::Left,
+-                display_options.syntax_highlight,
+-                file_format,
+-                display_options.background_color,
+-                lhs_mps,
+-            ),
+-            apply_colors(
+-                rhs_src,
+-                Side::Right,
+-                display_options.syntax_highlight,
+-                file_format,
+-                display_options.background_color,
+-                rhs_mps,
+-            ),
++            apply_colors(lhs_src, Side::Left, file_format, display_options, lhs_mps),
++            apply_colors(rhs_src, Side::Right, file_format, display_options, rhs_mps),
+         )
+     } else {
+         (
+@@ -531,13 +504,7 @@ pub(crate) fn print(
+
+     // TODO: this is largely duplicating the `apply_colors` logic.
+     let (lhs_highlights, rhs_highlights) = if display_options.use_color {
+-        highlight_positions(
+-            display_options.background_color,
+-            display_options.syntax_highlight,
+-            file_format,
+-            lhs_mps,
+-            rhs_mps,
+-        )
++        highlight_positions(display_options, file_format, lhs_mps, rhs_mps)
+     } else {
+         (DftHashMap::default(), DftHashMap::default())
+     };
+diff --git a/src/display/style.rs b/src/display/style.rs
+index 6a4536844..a6e08d9ee 100644
+--- a/src/display/style.rs
++++ b/src/display/style.rs
+@@ -9,7 +9,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+ use crate::constants::Side;
+ use crate::hash::DftHashMap;
+ use crate::lines::{byte_len, split_on_newlines};
+-use crate::options::DisplayOptions;
++use crate::options::{ChangeStyle, DisplayOptions};
+ use crate::parse::syntax::{AtomKind, MatchKind, MatchedPos, StringKind, TokenKind};
+ use crate::summary::FileFormat;
+
+@@ -361,48 +361,76 @@ fn merge_adjacent(items: &[(SingleLineSpan, Style)]) -> Vec<(SingleLineSpan, Sty
+     merged
+ }
+
+-pub(crate) fn color_positions(
++fn syntax_style(highlight: TokenKind, background: BackgroundColor) -> Style {
++    let style = Style::new();
++    match highlight {
++        TokenKind::Atom(AtomKind::String(StringKind::StringLiteral)) => {
++            if background.is_dark() {
++                style.bright_magenta()
++            } else {
++                style.magenta()
++            }
++        }
++        TokenKind::Atom(AtomKind::Comment) => {
++            if background.is_dark() {
++                style.italic().bright_blue()
++            } else {
++                style.italic().blue()
++            }
++        }
++        TokenKind::Atom(AtomKind::Keyword | AtomKind::Type) => style.bold(),
++        TokenKind::Atom(AtomKind::TreeSitterError) => style.purple(),
++        _ => style,
++    }
++}
++
++fn change_style(
+     side: Side,
+     background: BackgroundColor,
+-    syntax_highlight: bool,
++    display_style: ChangeStyle,
++    syntax: Style,
++) -> Style {
++    match display_style {
++        ChangeStyle::Foreground => novel_style(Style::new(), side, background),
++        ChangeStyle::Background => match (background, side) {
++            (BackgroundColor::Dark, Side::Left) => syntax.on_truecolor(74, 36, 42),
++            (BackgroundColor::Dark, Side::Right) => syntax.on_truecolor(31, 59, 43),
++            (BackgroundColor::Light, Side::Left) => syntax.on_truecolor(248, 220, 222),
++            (BackgroundColor::Light, Side::Right) => syntax.on_truecolor(218, 239, 221),
++        },
++    }
++}
++
++pub(crate) fn color_positions(
++    side: Side,
++    display_options: &DisplayOptions,
+     file_format: &FileFormat,
+     mps: &[MatchedPos],
+ ) -> Vec<(SingleLineSpan, Style)> {
+     let mut styles = vec![];
++    let background = display_options.background_color;
++    let syntax_highlight = display_options.syntax_highlight;
+     for mp in mps {
+-        let mut style = Style::new();
++        let highlight = match mp.kind {
++            MatchKind::UnchangedToken { highlight, .. }
++            | MatchKind::Ignored { highlight }
++            | MatchKind::Novel { highlight }
++            | MatchKind::NovelWord { highlight }
++            | MatchKind::UnchangedPartOfNovelItem { highlight, .. } => highlight,
++        };
++        let syntax = if syntax_highlight {
++            syntax_style(highlight, background)
++        } else {
++            Style::new()
++        };
++        let mut style = if mp.kind.is_novel() {
++            change_style(side, background, display_options.change_style, syntax)
++        } else {
++            syntax
++        };
+         match mp.kind {
+-            MatchKind::UnchangedToken { highlight, .. } | MatchKind::Ignored { highlight } => {
+-                if syntax_highlight {
+-                    if let TokenKind::Atom(atom_kind) = highlight {
+-                        match atom_kind {
+-                            AtomKind::String(StringKind::StringLiteral) => {
+-                                style = if background.is_dark() {
+-                                    style.bright_magenta()
+-                                } else {
+-                                    style.magenta()
+-                                };
+-                            }
+-                            AtomKind::String(StringKind::Text) => {}
+-                            AtomKind::Comment => {
+-                                style = style.italic();
+-                                style = if background.is_dark() {
+-                                    style.bright_blue()
+-                                } else {
+-                                    style.blue()
+-                                };
+-                            }
+-                            AtomKind::Keyword | AtomKind::Type => {
+-                                style = style.bold();
+-                            }
+-                            AtomKind::TreeSitterError => style = style.purple(),
+-                            AtomKind::Normal | AtomKind::CanIgnore => {}
+-                        }
+-                    }
+-                }
+-            }
+-            MatchKind::Novel { highlight, .. } => {
+-                style = novel_style(style, side, background);
++            MatchKind::UnchangedToken { .. } | MatchKind::Ignored { .. } => {}
++            MatchKind::Novel { .. } => {
+                 if syntax_highlight
+                     && matches!(
+                         highlight,
+@@ -417,8 +445,8 @@ pub(crate) fn color_positions(
+                     style = style.italic();
+                 }
+             }
+-            MatchKind::NovelWord { highlight } => {
+-                style = novel_style(style, side, background).bold();
++            MatchKind::NovelWord { .. } => {
++                style = style.bold();
+
+                 // Underline novel words inside comments in code, but
+                 // don't apply it to every single line in plaintext.
+@@ -430,8 +458,7 @@ pub(crate) fn color_positions(
+                     style = style.italic();
+                 }
+             }
+-            MatchKind::UnchangedPartOfNovelItem { highlight, .. } => {
+-                style = novel_style(style, side, background);
++            MatchKind::UnchangedPartOfNovelItem { .. } => {
+                 if syntax_highlight && matches!(highlight, TokenKind::Atom(AtomKind::Comment)) {
+                     style = style.italic();
+                 }
+@@ -446,12 +473,11 @@ pub(crate) fn color_positions(
+ pub(crate) fn apply_colors(
+     s: &str,
+     side: Side,
+-    syntax_highlight: bool,
+     file_format: &FileFormat,
+-    background: BackgroundColor,
++    display_options: &DisplayOptions,
+     mps: &[MatchedPos],
+ ) -> Vec<String> {
+-    let styles = color_positions(side, background, syntax_highlight, file_format, mps);
++    let styles = color_positions(side, display_options, file_format, mps);
+     let lines = split_on_newlines(s).collect::<Vec<_>>();
+     style_lines(&lines, &styles)
+ }
+diff --git a/src/options.rs b/src/options.rs
+index 6e221542a..a9e777dcc 100644
+--- a/src/options.rs
++++ b/src/options.rs
+@@ -32,9 +32,16 @@ pub(crate) enum ColorOutput {
+     Never,
+ }
+
++#[derive(Clone, Copy, Debug)]
++pub(crate) enum ChangeStyle {
++    Foreground,
++    Background,
++}
++
+ #[derive(Debug, Clone)]
+ pub(crate) struct DisplayOptions {
+     pub(crate) background_color: BackgroundColor,
++    pub(crate) change_style: ChangeStyle,
+     pub(crate) use_color: bool,
+     pub(crate) display_mode: DisplayMode,
+     pub(crate) print_unchanged: bool,
+@@ -51,6 +58,7 @@ impl Default for DisplayOptions {
+     fn default() -> Self {
+         Self {
+             background_color: BackgroundColor::Dark,
++            change_style: ChangeStyle::Foreground,
+             use_color: false,
+             display_mode: DisplayMode::SideBySide,
+             print_unchanged: true,
+@@ -239,6 +247,14 @@ json: Output the results as a machine-readable JSON array with an element per fi
+                 .action(ArgAction::Set)
+                 .help("Set the background brightness. Difftastic will prefer brighter colours on dark backgrounds.")
+         )
++        .arg(
++            Arg::new("change-style").long("change-style")
++                .value_name("STYLE")
++                .env("DFT_CHANGE_STYLE")
++                .value_parser(["foreground", "background"])
++                .default_value("foreground")
++                .help("Show changed spans in red/green foregrounds or backgrounds. Backgrounds preserve syntax foreground colours.")
++        )
+         .arg(
+             Arg::new("syntax-highlight").long("syntax-highlight")
+                 .value_name("on/off")
+@@ -821,6 +837,15 @@ pub(crate) fn parse_args() -> Mode {
+         _ => unreachable!("clap has already validated the values"),
+     };
+
++    let change_style = match matches
++        .get_one::<String>("change-style")
++        .map(String::as_str)
++    {
++        Some("foreground") => ChangeStyle::Foreground,
++        Some("background") => ChangeStyle::Background,
++        _ => unreachable!("clap has already validated the values"),
++    };
++
+     let syntax_highlight = matches
+         .get_one::<String>("syntax-highlight")
+         .map(|s| s.as_str())
+@@ -948,6 +973,7 @@ pub(crate) fn parse_args() -> Mode {
+         [path] => {
+             let display_options = DisplayOptions {
+                 background_color,
++                change_style,
+                 use_color,
+                 print_unchanged,
+                 tab_width,
+@@ -1001,6 +1027,7 @@ pub(crate) fn parse_args() -> Mode {
+
+     let display_options = DisplayOptions {
+         background_color,
++        change_style,
+         use_color,
+         print_unchanged,
+         tab_width,
+diff --git a/tests/cli.rs b/tests/cli.rs
+index de8c88f25..e1ff6191a 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -2,6 +2,7 @@ use std::process::Command;
+
+ use assert_cmd::prelude::*;
+ use predicates::prelude::*;
++use regex::Regex;
+
+ fn find_runner() -> Option<String> {
+     for (key, value) in std::env::vars() {
+@@ -49,6 +50,100 @@ fn inline() {
+     cmd.assert().success();
+ }
+
++#[test]
++fn background_change_style_preserves_syntax_and_layout() {
++    let sgr = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
++    for display in ["inline", "side-by-side", "side-by-side-show-both"] {
++        let render = |args: &[&str], env_style| {
++            let mut cmd = get_base_command();
++            cmd.env_remove("DFT_CHANGE_STYLE")
++                .env("DFT_COLOR", "always")
++                .env("DFT_SYNTAX_HIGHLIGHT", "on");
++            if let Some(style) = env_style {
++                cmd.env("DFT_CHANGE_STYLE", style);
++            }
++            let output = cmd
++                .args(["--display", display])
++                .args(["--width=80", "--background=dark"])
++                .args(args)
++                .args([
++                    "sample_files/cli_tests/change_style_1.js",
++                    "sample_files/cli_tests/change_style_2.js",
++                ])
++                .assert()
++                .success();
++            String::from_utf8(output.get_output().stdout.clone()).unwrap()
++        };
++        let foreground = render(&[], None);
++        let background = render(&["--change-style=background"], None);
++        assert_eq!(
++            foreground,
++            render(&["--change-style=foreground"], Some("background"))
++        );
++        assert_eq!(background, render(&[], Some("background")));
++        assert_eq!(
++            sgr.replace_all(&foreground, ""),
++            sgr.replace_all(&background, "")
++        );
++
++        for (fg, bg, token) in [(91, "74;36;42", "aaaa"), (92, "31;59;43", "bbbb")] {
++            let foreground_span = Regex::new(&format!(r"\x1b\[{fg}(;[0-9;]+)?m'?{token}")).unwrap();
++            let background_span =
++                Regex::new(&format!(r"\x1b\[95;48;2;{bg}(;[0-9;]+)?m'?{token}")).unwrap();
++            assert!(
++                foreground_span.is_match(&foreground),
++                "{display}: {foreground:?}"
++            );
++            assert!(
++                background_span.is_match(&background),
++                "{display}: {background:?}"
++            );
++            if display != "inline" {
++                assert!(
++                    background_span.find_iter(&background).count() > 1,
++                    "missing background on wrapped continuation in {display}: {background:?}"
++                );
++            }
++        }
++        assert!(
++            background.contains("\x1b[95m'same'\x1b[0m"),
++            "{display}: {background:?}"
++        );
++
++        let no_syntax = render(
++            &["--change-style=background", "--syntax-highlight=off"],
++            None,
++        );
++        assert!(no_syntax.contains("\x1b[48;2;31;59;43"));
++        assert!(!no_syntax.contains("\x1b[95"));
++        let no_color = render(&["--change-style=background", "--color=never"], None);
++        assert!(!no_color.contains('\x1b'));
++    }
++}
++
++#[test]
++fn background_change_style_for_added_and_removed_files() {
++    let empty = "sample_files/cli_tests/empty.js";
++    let file = "sample_files/cli_tests/change_style_1.js";
++    for (lhs, rhs, bg) in [(empty, file, "218;239;221"), (file, empty, "248;220;222")] {
++        get_base_command()
++            .args([
++                "--display=side-by-side",
++                "--color=always",
++                "--background=light",
++                "--syntax-highlight=on",
++                "--change-style=background",
++                lhs,
++                rhs,
++            ])
++            .assert()
++            .success()
++            .stdout(predicate::str::contains(format!(
++                "\x1b[35;48;2;{bg}m'same'\x1b[0m"
++            )));
++    }
++}
++
+ #[test]
+ fn binary_changed() {
+     let mut cmd = get_base_command();
