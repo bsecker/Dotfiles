@@ -82,7 +82,7 @@ const HELP: &[(&str, &[&str])] = &[
             "j / Down, k / Up: move down or up",
             "Ctrl-d / Ctrl-u: half page down or up",
             "Page Down / Page Up: full page down or up",
-            "Home, G / End: jump to top or bottom",
+            "gg / Home, G / End: jump to top or bottom",
             "h / Left, l / Right: scroll the diff horizontally",
         ],
     ),
@@ -111,7 +111,8 @@ const HELP: &[(&str, &[&str])] = &[
     (
         "General",
         &[
-            "g: open the current review's PR on GitHub",
+            "p: open the current review's PR on GitHub",
+            "r: refresh the current review",
             "?: show help; ? or Esc closes it",
             "In help: j/k, arrows or Page Down/Up scroll",
             "q / Esc / Ctrl-c: quit",
@@ -364,7 +365,7 @@ struct StackState {
     discovery: StackDiscovery,
     list: ListState,
     reviews: BTreeMap<usize, Rc<Review>>,
-    viewed: BTreeMap<usize, BTreeSet<usize>>,
+    viewed: BTreeMap<Option<String>, BTreeSet<PathBuf>>,
     error: Option<String>,
 }
 
@@ -389,9 +390,21 @@ impl StackState {
     }
 }
 
+enum Refreshed {
+    Local(Review),
+    Stack(Option<Stack>, Option<Review>),
+}
+
+struct Refresh {
+    receiver: Receiver<Result<Refreshed>>,
+    apply: bool,
+}
+
 struct App {
     review: Rc<Review>,
     stack: StackState,
+    base: Option<String>,
+    refresh: Option<Refresh>,
     tree: Directory,
     collapsed: BTreeSet<PathBuf>,
     list: ListState,
@@ -411,6 +424,7 @@ struct App {
     description_row: usize,
     description_end: usize,
     page: usize,
+    pending_g: bool,
     action_notice: Option<String>,
     browser_result: Option<Receiver<io::Result<ExitStatus>>>,
     editor_request: Option<Command>,
@@ -443,6 +457,8 @@ impl App {
         Self {
             review,
             stack,
+            base: None,
+            refresh: None,
             tree,
             collapsed,
             list: ListState::default().with_selected(first.map(|(row, _)| row)),
@@ -462,6 +478,7 @@ impl App {
             description_row: 0,
             description_end: 0,
             page: 1,
+            pending_g: false,
             action_notice: None,
             browser_result: None,
             editor_request: None,
@@ -520,16 +537,184 @@ impl App {
         stack.list.select(Some(row));
         stack
             .viewed
-            .insert(current, std::mem::take(&mut self.viewed));
-        let viewed = stack.viewed.remove(&row).unwrap_or_default();
+            .insert(self.review_key(current), self.viewed_paths());
+        let key = (row != 0).then(|| review.pr.as_ref().unwrap().url.clone());
+        let viewed = Self::viewed_indices(&review, stack.viewed.remove(&key).unwrap_or_default());
+        let refresh = self.refresh.take().map(|mut refresh| {
+            refresh.apply = false;
+            refresh
+        });
         *self = Self {
             tab: self.tab,
             focus: self.focus,
             viewed,
             diff_style: self.diff_style,
+            base: self.base.take(),
+            refresh,
             browser_result: self.browser_result.take(),
             ..Self::for_review(review, stack)
         };
+    }
+
+    fn review_key(&self, row: usize) -> Option<String> {
+        (row != 0).then(|| self.review.pr.as_ref().unwrap().url.clone())
+    }
+
+    fn viewed_paths(&self) -> BTreeSet<PathBuf> {
+        self.viewed
+            .iter()
+            .map(|&index| self.review.files[index].path.clone())
+            .collect()
+    }
+
+    fn viewed_indices(review: &Review, paths: BTreeSet<PathBuf>) -> BTreeSet<usize> {
+        review
+            .files
+            .iter()
+            .enumerate()
+            .filter_map(|(index, file)| paths.contains(&file.path).then_some(index))
+            .collect()
+    }
+
+    fn refresh_review(&mut self) {
+        if self.refresh.is_some() {
+            self.action_notice = Some("A refresh is already running.".into());
+            return;
+        }
+        if self.stack.list.selected().unwrap_or_default() == 0 {
+            let reload = self.review.local_refresh(self.base.clone());
+            self.start_refresh(move || reload().map(Refreshed::Local));
+        } else {
+            let reload = self.review.stack_refresh();
+            self.start_refresh(move || {
+                reload().map(|(stack, review)| Refreshed::Stack(stack, review))
+            });
+        }
+    }
+
+    fn start_refresh(&mut self, reload: impl FnOnce() -> Result<Refreshed> + Send + 'static) {
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = sender.send(reload());
+        });
+        self.refresh = Some(Refresh {
+            receiver,
+            apply: true,
+        });
+    }
+
+    fn update_refresh(&mut self) {
+        let Some(refresh) = &self.refresh else { return };
+        let result = match refresh.receiver.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err(anyhow::anyhow!("Refresh worker stopped")),
+        };
+        let apply = refresh.apply;
+        self.refresh = None;
+        if !apply {
+            return;
+        }
+        let replacement = match &result {
+            Ok(Refreshed::Local(review) | Refreshed::Stack(_, Some(review))) => Some(review),
+            _ => None,
+        };
+        if let Some(replacement) = replacement
+            && let Some(error) = &replacement.diff_error
+            && self.review.can_keep_diff_for(replacement)
+        {
+            self.action_notice = Some(format!("Showing previous review: {error}"));
+            return;
+        }
+        let mut notice = "Review refreshed.";
+        let selected = self
+            .selected_file
+            .map(|index| self.review.files[index].path.clone());
+        let viewed = self.viewed_paths();
+        match result {
+            Ok(Refreshed::Local(review)) => {
+                let review = Rc::new(review);
+                self.stack.reviews.clear();
+                self.stack.reviews.insert(0, Rc::clone(&review));
+                self.stack.discovery = StackDiscovery::NotRequested;
+                self.replace_review(review, selected.as_deref(), viewed);
+                self.open_tab(self.tab);
+            }
+            Ok(Refreshed::Stack(stack, review)) => {
+                let key = self.review_key(self.stack.list.selected().unwrap_or_default());
+                let refreshed_row = key
+                    .as_deref()
+                    .and_then(|url| stack.as_ref()?.row_for_url(url));
+                self.stack.reviews.retain(|&row, _| row == 0);
+                self.stack.discovery = StackDiscovery::Ready(Ok(stack));
+                if let Some((row, review)) = refreshed_row.zip(review) {
+                    let review = Rc::new(review);
+                    self.stack.list.select(Some(row));
+                    self.stack.reviews.insert(row, Rc::clone(&review));
+                    self.replace_review(review, selected.as_deref(), viewed);
+                } else {
+                    self.stack.viewed.insert(key, viewed);
+                    self.stack.list.select(Some(0));
+                    let local = Rc::clone(&self.stack.reviews[&0]);
+                    let viewed = self.stack.viewed.remove(&None).unwrap_or_default();
+                    self.collapsed.clear();
+                    self.replace_review(local, None, viewed);
+                    notice = "PR is no longer in the stack; showing Local review.";
+                }
+            }
+            Err(error) => {
+                self.action_notice = Some(format!("Cannot refresh review: {error:#}"));
+                return;
+            }
+        }
+        self.stack.error = None;
+        self.action_notice = Some(notice.into());
+    }
+
+    fn replace_review(
+        &mut self,
+        review: Rc<Review>,
+        selected: Option<&Path>,
+        viewed: BTreeSet<PathBuf>,
+    ) {
+        self.viewed = Self::viewed_indices(&review, viewed);
+        self.tree = Directory::from_files(&review.files);
+        let selected =
+            selected.and_then(|path| review.files.iter().position(|file| file.path == path));
+        if let Some(file) = selected {
+            for folder in review.files[file].path.ancestors().skip(1) {
+                self.collapsed.remove(folder);
+            }
+        }
+        let rows = self.tree.visible(&self.collapsed);
+        let find_row = |selected: Option<usize>| {
+            rows.iter()
+                .enumerate()
+                .find_map(|(row, entry)| match entry.kind {
+                    RowKind::File(file) if selected.is_none_or(|index| file == index) => {
+                        Some((row, file))
+                    }
+                    _ => None,
+                })
+        };
+        let first = find_row(selected).or_else(|| find_row(None));
+        self.list = ListState::default().with_selected(
+            first
+                .map(|(row, _)| row)
+                .or_else(|| (!rows.is_empty()).then_some(0)),
+        );
+        self.selected_file = first.map(|(_, file)| file);
+        self.review = review;
+        self.diffs.clear();
+        self.diff_row = 0;
+        self.diff_col = 0;
+        self.diff_end = 0;
+        self.diff_right_edge = 0;
+        self.description = None;
+        self.description_row = 0;
+        self.description_end = 0;
+        self.search.hit = None;
+        self.search.message = None;
     }
 
     fn select(&mut self, row: usize, file: Option<usize>) {
@@ -803,6 +988,11 @@ impl App {
         self.action_notice = None;
         let key = event.code;
         let control = event.modifiers.contains(KeyModifiers::CONTROL);
+        let plain_g = key == KeyCode::Char('g') && event.modifiers.is_empty();
+        let pending_g = self.pending_g;
+        if !plain_g {
+            self.pending_g = false;
+        }
         if key == KeyCode::Char('c') && control {
             return true;
         }
@@ -840,6 +1030,11 @@ impl App {
             {
                 self.toggle_diff_style();
             }
+            (KeyCode::Char('r'), false)
+                if event.kind == KeyEventKind::Press && event.modifiers.is_empty() =>
+            {
+                self.refresh_review();
+            }
             (KeyCode::Char('/'), false) => self.search.input = Some(String::new()),
             (KeyCode::Char('n'), false) => self.find_match(false),
             (KeyCode::Char('N'), false) => self.find_match(true),
@@ -860,6 +1055,12 @@ impl App {
             (KeyCode::PageDown, false) => self.vertical(self.page as isize),
             (KeyCode::PageUp, false) => self.vertical(-(self.page as isize)),
             (KeyCode::Home, false) => self.vertical(isize::MIN),
+            (KeyCode::Char('g'), false) if plain_g && event.kind == KeyEventKind::Press => {
+                self.pending_g = !pending_g;
+                if pending_g {
+                    self.vertical(isize::MIN);
+                }
+            }
             (KeyCode::Char('e'), false)
                 if event.kind == KeyEventKind::Press && event.modifiers.is_empty() =>
             {
@@ -868,7 +1069,7 @@ impl App {
                     Err(error) => self.editor_notice = Some(format!("{error:#}")),
                 }
             }
-            (KeyCode::Char('g'), false)
+            (KeyCode::Char('p'), false)
                 if event.kind == KeyEventKind::Press && event.modifiers.is_empty() =>
             {
                 self.action_notice = match &self.review.pr {
@@ -1055,6 +1256,8 @@ impl App {
             format!("/{}", &input[start..])
         } else if let Some(notice) = &self.action_notice {
             display_text(notice)
+        } else if self.refresh.as_ref().is_some_and(|refresh| refresh.apply) {
+            "Refreshing review...".into()
         } else if self.tab == Tab::Stack
             && let Some(error) = &self.stack.error
         {
@@ -1455,16 +1658,19 @@ fn launch_browser(mut opener: Command, url: &str) -> io::Result<Receiver<io::Res
     Ok(receiver)
 }
 
-pub fn run(terminal: &mut DefaultTerminal, review: Review) -> Result<()> {
+pub fn run(terminal: &mut DefaultTerminal, review: Review, base: Option<String>) -> Result<()> {
     let _mouse = MouseCapture;
     execute!(terminal.backend_mut(), EnableMouseCapture)?;
     let mut app = App::new(review);
+    app.base = base;
     loop {
         app.stack.update();
+        app.update_refresh();
         app.update_browser();
         terminal.draw(|frame| app.draw(frame))?;
         if (matches!(app.stack.discovery, StackDiscovery::Loading(_))
-            || app.browser_result.is_some())
+            || app.browser_result.is_some()
+            || app.refresh.is_some())
             && !event::poll(Duration::from_millis(100))?
         {
             continue;
@@ -2054,7 +2260,248 @@ mod tests {
     }
 
     #[test]
-    fn g_opens_the_pr_for_the_selected_review() {
+    fn gg_matches_home_and_an_intervening_key_cancels_it() {
+        let (_temp, local, _, _) = stack_fixture();
+        let mut app = App::new(local);
+        app.focus = Focus::Diff;
+        app.diff_end = 9;
+        app.diff_row = 5;
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        let g = key(KeyCode::Char('g'));
+        app.key_with_browser(g, |_| panic!("g should not launch the browser"));
+        assert_eq!(app.diff_row, 5);
+        app.key(key(KeyCode::Down));
+        app.key(g);
+        assert_eq!(app.diff_row, 6);
+        app.key(g);
+        assert_eq!(app.diff_row, 0);
+        app.diff_row = 4;
+        app.key(key(KeyCode::Home));
+        assert_eq!(app.diff_row, 0);
+    }
+
+    fn finish_refresh(app: &mut App) {
+        let refresh = app.refresh.as_mut().unwrap();
+        let result = refresh
+            .receiver
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        let (sender, receiver) = mpsc::channel();
+        sender.send(result).unwrap();
+        refresh.receiver = receiver;
+        app.update_refresh();
+    }
+
+    #[test]
+    fn r_reloads_local_scope_with_base_and_remaps_file_state_by_path() {
+        let temp = fixture();
+        let repo = temp.path();
+        let mut app = App::new(load(repo, Some("topic"), None));
+        app.base = Some("topic".into());
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        let r = key(KeyCode::Char('r'));
+        app.key(r);
+        finish_refresh(&mut app);
+        assert_eq!(app.review.scope, "Branch vs topic");
+        assert!(app.review.files.is_empty());
+
+        for path in ["b.rs", "d.rs", "z.rs"] {
+            write(repo, path, "untracked\n");
+        }
+        app.key(r);
+        finish_refresh(&mut app);
+        assert_eq!(app.review.scope, "Working tree vs HEAD");
+        assert_eq!(app.selected_file, Some(0));
+        assert_eq!(app.review.files[0].path, Path::new("b.rs"));
+        app.viewed.extend([0, 1]);
+        cache_diff(&mut app, 0, Text::from("old diff"));
+        app.search.query = "old".into();
+        app.search.hit = Some(Hit {
+            file: 0,
+            row: 0,
+            bytes: 0..3,
+        });
+        app.diff_style = DiffStyle::SyntaxBackground;
+        std::fs::remove_file(repo.join("d.rs")).unwrap();
+        write(repo, "a.rs", "inserted before b\n");
+        app.key(r);
+        finish_refresh(&mut app);
+        assert_eq!(app.selected_file, Some(1));
+        assert_eq!(app.review.files[1].path, Path::new("b.rs"));
+        assert_eq!(app.viewed, BTreeSet::from([1]));
+        assert!(app.diffs.is_empty() && app.search.hit.is_none());
+        assert_eq!(app.search.query, "old");
+        assert_eq!(app.diff_style, DiffStyle::SyntaxBackground);
+    }
+
+    #[test]
+    fn stashing_edits_does_not_keep_the_dirty_review_when_pr_history_is_missing() {
+        let (temp, _, _, prs) = stack_fixture();
+        let repo = temp.path();
+        let mut pr = prs[1].clone();
+        pr.base_ref_oid = "a".repeat(40);
+        pr.base_ref_name = "missing-base".into();
+        write(repo, "edit.rs", "fn changed_before_stash() {}\n");
+        let mut app = App::new(load(repo, None, Some(pr.clone())));
+        assert_eq!(app.review.scope, "Working tree vs HEAD");
+        assert!(
+            app.review
+                .files
+                .iter()
+                .any(|file| file.path == Path::new("edit.rs"))
+        );
+        let stash = Command::new("git")
+            .current_dir(repo)
+            .args(["stash", "push", "--include-untracked"])
+            .output()
+            .unwrap();
+        assert!(stash.status.success(), "{:?}", stash.stderr);
+        let diff = Command::new("git")
+            .current_dir(repo)
+            .args(["diff", "HEAD", "--", "edit.rs"])
+            .output()
+            .unwrap();
+        assert!(diff.status.success() && diff.stdout.is_empty());
+        let replacement = load(repo, None, Some(pr.clone()));
+        assert!(replacement.diff_error.is_some());
+        app.start_refresh(move || Ok(Refreshed::Local(replacement)));
+        finish_refresh(&mut app);
+        assert!(
+            app.review.files.is_empty(),
+            "still showing the stashed file list"
+        );
+        assert!(app.selected_file.is_none() && app.diffs.is_empty());
+        assert_eq!(app.review.pr.as_ref().unwrap().url, pr.url);
+        let error = app.review.diff_error.as_deref().unwrap();
+        assert!(error.contains("PR base 'missing-base'"));
+        assert!(error.contains("fetch it or pass --base"));
+    }
+
+    #[test]
+    fn unavailable_comparisons_keep_the_previous_local_and_stack_reviews() {
+        let (temp, local, stack, prs) = stack_fixture();
+        std::fs::remove_file(temp.path().join("dirty.rs")).unwrap();
+        let mut missing = prs[1].clone();
+        missing.base_ref_oid = "a".repeat(40);
+        missing.base_ref_name = "missing-base".into();
+        missing.title = "New PR title".into();
+        let unavailable_local = load(temp.path(), None, Some(missing.clone()));
+        let unavailable_stack = local.for_pull_request(missing);
+        assert!(unavailable_local.diff_error.is_some());
+        assert!(unavailable_stack.diff_error.is_some());
+        let local = load(temp.path(), None, Some(prs[1].clone()));
+        let mut app = App::new(local);
+        let check = |app: &mut App, refreshed, expected: &str| {
+            let previous = Rc::clone(&app.review);
+            assert!(!previous.files.is_empty());
+            cache_diff(app, 0, Text::from("Previous diff"));
+            app.viewed.insert(0);
+            app.start_refresh(move || Ok(refreshed));
+            finish_refresh(app);
+            assert!(Rc::ptr_eq(&app.review, &previous));
+            assert!(app.diffs.contains_key(&0) && app.viewed.contains(&0));
+            let notice = app.action_notice.as_deref().unwrap();
+            assert!(notice.contains(expected), "{notice}");
+        };
+        check(
+            &mut app,
+            Refreshed::Local(unavailable_local),
+            "PR base 'missing-base'",
+        );
+
+        let ready = app.review.for_pull_request(prs[1].clone());
+        app.stack.reviews.insert(2, Rc::new(ready));
+        app.select_stack(2);
+        check(
+            &mut app,
+            Refreshed::Stack(Some(stack), Some(unavailable_stack)),
+            "Missing PR base commit",
+        );
+    }
+
+    #[test]
+    fn stack_refresh_remaps_selected_pr_and_ignores_results_after_switching_reviews() {
+        let (_temp, local, mut stack, prs) = stack_fixture();
+        stack.members.reverse();
+        let mut app = App::new(local);
+        app.tab = Tab::Stack;
+        for (index, pr) in prs.iter().enumerate() {
+            app.stack
+                .reviews
+                .insert(index + 1, Rc::new(app.review.for_pull_request(pr.clone())));
+        }
+        app.select_stack(1);
+        app.viewed.insert(0);
+        app.search.query = "query".into();
+        let mut refreshed = prs[0].clone();
+        refreshed.title = "Refreshed lower PR".into();
+        let refreshed = app.review.for_pull_request(refreshed);
+        let (sender, receiver) = mpsc::channel();
+        app.refresh = Some(Refresh {
+            receiver,
+            apply: true,
+        });
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        let r = key(KeyCode::Char('r'));
+        app.key(r);
+        assert_eq!(
+            app.action_notice.as_deref(),
+            Some("A refresh is already running.")
+        );
+        app.key(key(KeyCode::BackTab));
+        assert!(app.tab == Tab::Description);
+        assert!(app.key(key(KeyCode::Char('q'))));
+        app.update_refresh();
+        assert_eq!(app.stack.list.selected(), Some(1));
+        sender
+            .send(Ok(Refreshed::Stack(Some(stack), Some(refreshed))))
+            .unwrap();
+        app.update_refresh();
+        assert!(app.tab == Tab::Description);
+        assert_eq!(app.stack.list.selected(), Some(3));
+        assert_eq!(app.review.pr.as_ref().unwrap().title, "Refreshed lower PR");
+        assert_eq!(app.search.query, "query");
+        assert!(app.viewed.contains(&0));
+        assert!(!app.stack.reviews.contains_key(&1));
+
+        let (sender, receiver) = mpsc::channel();
+        app.refresh = Some(Refresh {
+            receiver,
+            apply: true,
+        });
+        sender
+            .send(Err(anyhow::anyhow!("GitHub API failed")))
+            .unwrap();
+        app.update_refresh();
+        assert_eq!(
+            app.action_notice.as_deref(),
+            Some("Cannot refresh review: GitHub API failed")
+        );
+        assert_eq!(app.stack.list.selected(), Some(3));
+
+        for result in [
+            Err(anyhow::anyhow!("late GitHub API failure")),
+            Ok(Refreshed::Stack(None, None)),
+        ] {
+            app.select_stack(3);
+            let (sender, receiver) = mpsc::channel();
+            app.refresh = Some(Refresh {
+                receiver,
+                apply: true,
+            });
+            app.open_tab(Tab::Stack);
+            app.key(key(KeyCode::Home));
+            assert_eq!(app.stack.list.selected(), Some(0));
+            sender.send(result).unwrap();
+            app.update_refresh();
+            assert_eq!(app.stack.list.selected(), Some(0));
+            assert!(app.stack.data().is_some());
+            assert!(app.action_notice.is_none());
+        }
+    }
+
+    #[test]
+    fn p_opens_the_pr_for_the_selected_review() {
         let (temp, _, stack, prs) = stack_fixture();
         let local = load(temp.path(), None, Some(prs[1].clone()));
         let mut app = App::new(local);
@@ -2068,12 +2515,12 @@ mod tests {
             opened.push(url.to_owned());
             Ok(mpsc::channel().1)
         };
-        assert!(!app.key_with_browser(key(KeyCode::Char('g')), &mut open));
+        assert!(!app.key_with_browser(key(KeyCode::Char('p')), &mut open));
         app.key(key(KeyCode::BackTab));
         app.key(key(KeyCode::Down));
-        assert!(!app.key_with_browser(key(KeyCode::Char('g')), &mut open));
+        assert!(!app.key_with_browser(key(KeyCode::Char('p')), &mut open));
         app.key(key(KeyCode::Home));
-        assert!(!app.key_with_browser(key(KeyCode::Char('g')), &mut open));
+        assert!(!app.key_with_browser(key(KeyCode::Char('p')), &mut open));
         assert_eq!(
             opened,
             [
@@ -2085,14 +2532,14 @@ mod tests {
     }
 
     #[test]
-    fn g_reports_a_browser_opener_that_starts_but_exits_unsuccessfully() {
+    fn p_reports_a_browser_opener_that_starts_but_exits_unsuccessfully() {
         let (temp, _, _, prs) = stack_fixture();
         let review = load(temp.path(), None, Some(prs[1].clone()));
         let mut app = App::new(review);
         let mut terminal = Terminal::new(TestBackend::new(80, 10)).unwrap();
         cache_diff(&mut app, 0, Text::from("Local diff"));
         assert!(!app.key_with_browser(
-            KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
             |url| {
                 let mut opener = Command::new("sh");
                 opener.args(["-c", "[ \"$#\" = 1 ] || exit 2; exit 3", "opener"]);
@@ -2116,14 +2563,14 @@ mod tests {
     }
 
     #[test]
-    fn g_without_a_pr_reports_it_without_launching_a_browser() {
+    fn p_without_a_pr_reports_it_without_launching_a_browser() {
         let temp = fixture();
         let review = load(temp.path(), None, None);
         let mut app = App::new(review);
         let mut terminal = Terminal::new(TestBackend::new(80, 10)).unwrap();
         cache_diff(&mut app, 0, Text::from("Local diff"));
         assert!(!app.key_with_browser(
-            KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
             |_| {
                 panic!("no PR URL should be opened");
             }
@@ -2138,7 +2585,7 @@ mod tests {
     }
 
     #[test]
-    fn g_distinguishes_gh_lookup_errors_from_a_missing_pr() {
+    fn p_distinguishes_gh_lookup_errors_from_a_missing_pr() {
         let temp = fixture();
         for (code, diagnostic, expected) in [
             (
@@ -2163,7 +2610,7 @@ mod tests {
             let mut terminal = Terminal::new(TestBackend::new(120, 10)).unwrap();
             cache_diff(&mut app, 0, Text::from("Local diff"));
             assert!(!app.key_with_browser(
-                KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE),
+                KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE),
                 |_| panic!("failed PR lookups should not open a URL"),
             ));
             terminal.draw(|frame| app.draw(frame)).unwrap();

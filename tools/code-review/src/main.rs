@@ -18,7 +18,7 @@ fn main() -> Result<()> {
     let args = Args::parse();
     let review = review::Review::load(&env::current_dir()?, args.base.as_deref())?;
     let mut terminal = ratatui::try_init()?;
-    let result = tui::run(&mut terminal, review);
+    let result = tui::run(&mut terminal, review, args.base);
     let restore = ratatui::try_restore();
     result?;
     restore?;

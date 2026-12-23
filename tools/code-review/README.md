@@ -65,7 +65,7 @@ The **Stack** tab starts loading the checked-out branch's native GitHub PR
 stack the first time you open it. You can keep navigating or quit while it
 loads. Members appear in bottom-to-top order. Use Up/Down, `j`/`k`, or a click to
 select one entry. Selecting a PR changes the diff, changed-file tree, and
-description to that PR alone. The **Local review** entry restores the startup
+description to that PR alone. The **Local review** entry restores the last Local
 view and is selected initially. Viewed checkboxes are tracked separately for
 each entry until the app exits.
 
@@ -74,7 +74,7 @@ that PR's base commit, not against the whole stack's base. Local edits and
 `--base` only affect Local review. Switching does not check out branches,
 update the index, or fetch. If a commit, blob, or the common history isn't
 available locally, the PR description is still available; fetch the missing objects from
-the PR repository and reopen the app. Stack discovery requires `gh` access
+the PR repository and press `r`. Stack discovery requires `gh` access
 to the PR's repository and native GitHub Stacks support; local review still
 works without either.
 
@@ -90,8 +90,9 @@ works without either.
 | Space | Toggle the highlighted file's viewed checkbox and muted styling in the file tree (session only) |
 | `Ctrl-d` / `Ctrl-u` | Move a half page down / up |
 | Page Down / Page Up | Move a full page down / up |
-| Home / `G` or End | Jump to top / bottom |
-| `g` | Open the current review's PR on GitHub in your default browser (`xdg-open` on Linux, `open` on macOS) |
+| `gg` or Home / `G` or End | Jump to top / bottom |
+| `p` | Open the current review's PR on GitHub in your default browser (`xdg-open` on Linux, `open` on macOS) |
+| `r` | Refresh the current review without restarting |
 | `e` | Open the selected file in `$EDITOR` and return to the review when the editor exits |
 | `s` | Toggle syntax foreground colors with muted red/green diff backgrounds |
 | `/` | Type a case-sensitive literal search in the diff; Enter searches, Backspace edits, Esc cancels |
@@ -118,11 +119,20 @@ Stack PR, the current checkout must be at that PR's exact head commit;
 otherwise `e` shows a warning and does not open the editor or change the checkout.
 
 Saving in the editor changes the working tree, not the commits being reviewed.
-An already-dirty Local review refreshes its existing diffs from the working
-tree, but does not rebuild the file list. If Local review started clean, reopen
-the app after saving to see your edits in a dirty Local review against `HEAD`.
-Stack diffs always compare PR commits, even after reopening; use Local review
-to see uncommitted edits.
+An already-dirty Local review rereads existing diffs when the editor exits.
+Press `r` to rebuild the file list and recompute the comparison, including
+switching from a clean branch diff to a working-tree diff after saving.
+Stack diffs always compare PR commits; use Local review to see uncommitted edits.
+
+Refresh runs in the background and leaves the current view usable while it
+loads. For Local review, it rereads the checkout, comparison base, and PR
+details. For a Stack PR, it reloads membership and that PR's exact comparison
+without checking out or fetching anything. If the PR is no longer in the stack,
+the app returns to Local review. If Git history is missing, refresh keeps the
+previous diff only if its source is still valid. If you switched to a different
+commit or stashed your edits, Local review shows the refreshed PR details and
+explains which history is missing instead of showing the stale diff. Selected
+files and viewed marks are retained by path where possible.
 
 ## Installing a compatible Difftastic
 

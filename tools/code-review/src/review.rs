@@ -105,6 +105,20 @@ pub struct Stack {
     pub members: Vec<StackMember>,
 }
 
+impl Stack {
+    pub(crate) fn row_for_url(&self, url: &str) -> Option<usize> {
+        let (repository, number) = url.rsplit_once("/pull/")?;
+        if !self.repository_url.eq_ignore_ascii_case(repository) {
+            return None;
+        }
+        let number = number.parse::<u64>().ok()?;
+        self.members
+            .iter()
+            .position(|member| member.number == number)
+            .map(|index| index + 1)
+    }
+}
+
 fn git(root: &Path) -> Command {
     let mut cmd = Command::new("git");
     cmd.current_dir(root)
@@ -206,6 +220,18 @@ fn gh(root: &Path) -> Command {
     let mut cmd = Command::new("gh");
     cmd.current_dir(root).env("GH_PROMPT_DISABLED", "1");
     cmd
+}
+
+fn local_pr(root: &Path) -> Result<PullRequest> {
+    let head = git(root)
+        .args(["symbolic-ref", "--quiet", "HEAD"])
+        .output()
+        .context("Check whether HEAD is on a branch")?;
+    if head.status.code() == Some(1) {
+        return Err(NoAssociatedPr.into());
+    }
+    checked(head, "git symbolic-ref HEAD")?;
+    github_pr(gh(root), None)
 }
 
 fn github_pr(mut cmd: Command, url: Option<&str>) -> Result<PullRequest> {
@@ -537,7 +563,7 @@ impl Review {
         let raw =
             git_bytes(cwd, &["rev-parse", "--show-toplevel"]).context("Open a Git working tree")?;
         let root = path_from_bytes(raw.strip_suffix(b"\n").unwrap_or(&raw));
-        let pr = github_pr(gh(&root), None);
+        let pr = local_pr(&root);
         Self::for_root(root, override_base, pr)
     }
 
@@ -554,48 +580,100 @@ impl Review {
         }
     }
 
+    pub(crate) fn local_refresh(
+        &self,
+        base: Option<String>,
+    ) -> impl FnOnce() -> Result<Self> + Send + use<> {
+        let root = self.root.clone();
+        let had_pr = self.pr.is_ok();
+        move || {
+            let review = Self::load(&root, base.as_deref())?;
+            if had_pr
+                && let Err(error) = &review.pr
+                && !error.is::<NoAssociatedPr>()
+            {
+                bail!("PR lookup failed: {error:#}");
+            }
+            Ok(review)
+        }
+    }
+
+    pub(crate) fn stack_refresh(
+        &self,
+    ) -> impl FnOnce() -> Result<(Option<Stack>, Option<Self>)> + Send + use<> {
+        self.stack_refresh_with(gh(&self.root), gh(&self.root))
+    }
+
+    fn stack_refresh_with(
+        &self,
+        api: Command,
+        details: Command,
+    ) -> impl FnOnce() -> Result<(Option<Stack>, Option<Self>)> + Send + use<> {
+        let root = self.root.clone();
+        let pr = self.pr.as_ref().ok().map(|pr| (pr.url.clone(), pr.number));
+        move || {
+            let (url, number) = pr.context("No selected GitHub PR")?;
+            let stack = github_stack(api, &url, number)?;
+            let review = if stack.is_some() {
+                let refreshed = Self::exact_pr(details, &url, number)?;
+                Some(Self::pull_request_review(&root, refreshed))
+            } else {
+                None
+            };
+            Ok((stack, review))
+        }
+    }
+
     pub fn stack_review(&self, stack: &Stack, number: u64) -> Result<Self> {
         self.stack_review_with(stack, number, gh(&self.root))
     }
 
     fn stack_review_with(&self, stack: &Stack, number: u64, cmd: Command) -> Result<Self> {
         let url = format!("{}/pull/{number}", stack.repository_url);
-        let pr = github_pr(cmd, Some(&url))?;
-        if pr.number != number || !pr.url.eq_ignore_ascii_case(&url) {
+        Ok(self.for_pull_request(Self::exact_pr(cmd, &url, number)?))
+    }
+
+    fn exact_pr(cmd: Command, url: &str, number: u64) -> Result<PullRequest> {
+        let pr = github_pr(cmd, Some(url))?;
+        if pr.number != number || !pr.url.eq_ignore_ascii_case(url) {
             bail!("GitHub returned unexpected metadata for PR #{number}");
         }
-        Ok(self.for_pull_request(pr))
+        Ok(pr)
     }
 
     pub(crate) fn for_pull_request(&self, pr: PullRequest) -> Self {
+        Self::pull_request_review(&self.root, pr)
+    }
+
+    fn pull_request_review(root: &Path, pr: PullRequest) -> Self {
         let scope = format!("PR #{} vs {}", pr.number, pr.base_ref_name);
         let comparison = (|| {
             let exact = |oid: &str, side: &str, branch: &str| -> Result<String> {
-                if let Ok(actual) = resolve_commit(offline_git(&self.root), oid)
+                if let Ok(actual) = resolve_commit(offline_git(root), oid)
                     && actual == oid
                 {
                     return Ok(actual);
                 }
                 bail!(
-                    "Missing PR {side} commit {oid} ({branch}). Fetch it from the PR's repository and reopen code-review."
+                    "Missing PR {side} commit {oid} ({branch}). Fetch it from the PR's repository and press r to refresh."
                 );
             };
             let head = exact(&pr.head_ref_oid, "head", &pr.head_ref_name)?;
             let base = exact(&pr.base_ref_oid, "base", &pr.base_ref_name)?;
-            let from = git_text(offline_git(&self.root), &["merge-base", &base, &head])
-                .context("No local PR merge base. Fetch more history and reopen code-review.")?;
-            let files = tracked_files(offline_git(&self.root), &from, Some(&head), None)
-                .context("Cannot list exact PR changes. If Git objects are missing, fetch them and reopen code-review.")?
+            let from = git_text(offline_git(root), &["merge-base", &base, &head])
+                .context("No local PR merge base. Fetch more history and press r to refresh.")?;
+            let files = tracked_files(offline_git(root), &from, Some(&head), None)
+                .context("Cannot list exact PR changes. If Git objects are missing, fetch them and press r to refresh.")?
                 .into_values()
                 .collect();
             Ok::<_, anyhow::Error>((from, head, files))
         })();
         let (from, head, files) = match comparison {
             Ok(diff) => diff,
-            Err(error) => return Self::unavailable(self.root.clone(), scope, Ok(pr), error),
+            Err(error) => return Self::unavailable(root.to_path_buf(), scope, None, Ok(pr), error),
         };
         Self {
-            root: self.root.clone(),
+            root: root.to_path_buf(),
             from,
             to: Some(head),
             stack_member: true,
@@ -610,13 +688,14 @@ impl Review {
     fn unavailable(
         root: PathBuf,
         scope: String,
+        to: Option<String>,
         pr: Result<PullRequest>,
         error: anyhow::Error,
     ) -> Self {
         Self {
             root,
             from: String::new(),
-            to: None,
+            to,
             stack_member: false,
             shadow_index: None,
             scope,
@@ -653,12 +732,18 @@ impl Review {
                 comparison_base(&root, override_base, pr.as_ref().ok()).and_then(|(name, base)| {
                     let from = git_string(&root, &["merge-base", &base, &head])
                         .with_context(|| format!("Find common ancestor of {name} and HEAD"))?;
-                    Ok((format!("Branch vs {name}"), from, Some(head)))
+                    Ok((format!("Branch vs {name}"), from))
                 });
             match comparison {
-                Ok(diff) => diff,
+                Ok((scope, from)) => (scope, from, Some(head)),
                 Err(error) if override_base.is_none() && pr.is_ok() => {
-                    return Ok(Self::unavailable(root, "Local review".into(), pr, error));
+                    return Ok(Self::unavailable(
+                        root,
+                        "Local review".into(),
+                        Some(head),
+                        pr,
+                        error,
+                    ));
                 }
                 Err(error) => return Err(error),
             }
@@ -675,6 +760,11 @@ impl Review {
             pr,
             diff_error: None,
         })
+    }
+
+    pub(crate) fn can_keep_diff_for(&self, replacement: &Self) -> bool {
+        self.diff_error.is_none()
+            && (self.stack_member || (self.to.is_some() && self.to == replacement.to))
     }
 
     pub(crate) fn editable_path(&self, file: &File) -> Result<PathBuf> {
@@ -736,7 +826,7 @@ impl Review {
             .output()?;
         let diff = checked(output, "git diff (requires difft on PATH)");
         if self.stack_member {
-            diff.context("Cannot render exact PR diff. If Git objects are missing, fetch them and reopen code-review.")
+            diff.context("Cannot render exact PR diff. If Git objects are missing, fetch them and press r to refresh.")
         } else {
             diff
         }
@@ -1160,6 +1250,35 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn local_refresh_reads_detached_head_without_the_previous_branch_pr() {
+        let (temp, _, _, prs) = stack_fixture();
+        let root = temp.path();
+        fs::remove_file(root.join("dirty.rs")).unwrap();
+        let local = load(root, None, Some(prs[1].clone()));
+        assert_eq!(names(&local), [("middle.rs", Status::Added)]);
+        run(
+            root,
+            &[
+                "remote",
+                "add",
+                "origin",
+                "https://github.com/example/demo.git",
+            ],
+        );
+        run(root, &["switch", "--detach", "lower"]);
+        let refreshed = local.local_refresh(Some("topic".into()))().unwrap();
+        assert_eq!(refreshed.scope, "Branch vs topic");
+        assert_eq!(names(&refreshed), [("lower.rs", Status::Added)]);
+        assert!(matches!(refreshed.pr, Err(error) if error.is::<NoAssociatedPr>()));
+
+        write(root, "dirty.rs", "fn detached_edit() {}\n");
+        let refreshed = local.local_refresh(Some("topic".into()))().unwrap();
+        assert_eq!(refreshed.scope, "Working tree vs HEAD");
+        assert_eq!(names(&refreshed), [("dirty.rs", Status::Added)]);
+        assert!(matches!(refreshed.pr, Err(error) if error.is::<NoAssociatedPr>()));
+    }
+
+    #[test]
     fn stack_lookup_does_not_keep_the_temporary_index_alive() {
         let (temp, _, _, prs) = stack_fixture();
         fs::rename(temp.path().join("edit.rs"), temp.path().join("renamed.rs")).unwrap();
@@ -1289,6 +1408,64 @@ pub(crate) mod tests {
                 .to_string()
                 .contains("does not exist")
         );
+    }
+
+    #[test]
+    fn refresh_queries_the_selected_pr_when_local_leaves_the_stack() {
+        let (temp, _, _, prs) = stack_fixture();
+        let root = temp.path();
+        let local = load(root, None, Some(prs[1].clone()));
+        let selected = local.for_pull_request(prs[0].clone());
+        let pr = &prs[0];
+        let payload = serde_json::json!({
+            "number": pr.number, "title": "Refreshed lower PR", "body": pr.body, "url": pr.url,
+            "state": pr.state, "isDraft": false, "author": null,
+            "headRefName": pr.head_ref_name, "headRefOid": pr.head_ref_oid,
+            "baseRefName": pr.base_ref_name, "baseRefOid": pr.base_ref_oid,
+        })
+        .to_string();
+        let api = |mode: &str| {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", r#"
+                mode=$1; shift
+                case "$*" in
+                    'api --hostname github.com --method GET -H X-GitHub-Api-Version: 2026-03-10 repos/example/demo/stacks -f pull_request=3')
+                        printf '[]'; exit ;;
+                    'api --hostname github.com --method GET -H X-GitHub-Api-Version: 2026-03-10 repos/example/demo/stacks -f pull_request=10') ;;
+                    *) exit 2 ;;
+                esac
+                case "$mode" in
+                    remaining) printf '%s' '[{"pull_requests":[{"number":8,"head":{"ref":"upper"}},{"number":10,"head":{"ref":"lower"}}]}]' ;;
+                    absent) printf '[]' ;;
+                    failure) printf 'HTTP 503: service unavailable' >&2; exit 1 ;;
+                esac
+            "#, "mock-gh-api", mode]);
+            cmd
+        };
+        let details = || {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", r#"
+                [ "$2 $3 $4 $5" = 'pr view https://github.com/example/demo/pull/10 --json' ] || exit 2
+                case "$6" in *baseRefOid*headRefOid*) ;; *) exit 2 ;; esac
+                printf '%s' "$1"
+            "#, "mock-gh-pr", &payload]);
+            cmd
+        };
+        let reload = |mode| selected.stack_refresh_with(api(mode), details())();
+        let head = commit(root, "HEAD").unwrap();
+        let index = fs::read(root.join(".git/index")).unwrap();
+        let (stack, refreshed) = reload("remaining").unwrap();
+        let stack = stack.expect("the selected PR is still in a stack");
+        assert!(stack.row_for_url(&prs[1].url).is_none());
+        assert_eq!(stack.row_for_url(&pr.url), Some(2));
+        let refreshed = refreshed.unwrap();
+        assert_eq!(names(&refreshed), [("lower.rs", Status::Added)]);
+        assert_eq!(refreshed.pr.unwrap().title, "Refreshed lower PR");
+        assert!(matches!(reload("absent").unwrap(), (None, None)));
+        let error = reload("failure").err().unwrap();
+        assert!(error.to_string().contains("HTTP 503: service unavailable"));
+        assert_eq!(commit(root, "HEAD").unwrap(), head);
+        assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
     }
 
     #[test]
