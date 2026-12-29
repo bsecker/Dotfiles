@@ -116,6 +116,39 @@ in
   home-manager.users.${username} = {
     imports = [ ../modules/home/linux.nix ../modules/home/niri.nix ];
 
+    xdg.desktopEntries."dev.noctalia.luciole" = {
+      name = "Files";
+      genericName = "File Manager";
+      comment = "Browse and manage files with Luciole";
+      exec = "luciole %F";
+      icon = "dev.noctalia.luciole";
+      terminal = false;
+      categories = [ "System" "FileTools" "FileManager" ];
+      mimeType = [
+        "inode/directory"
+        "application/zip"
+        "application/x-tar"
+        "application/x-7z-compressed"
+        "application/vnd.rar"
+        "application/x-rar"
+        "application/x-rar-compressed"
+        "application/x-compressed-tar"
+        "application/x-bzip2-compressed-tar"
+        "application/x-bzip-compressed-tar"
+        "application/x-xz-compressed-tar"
+        "application/x-zstd-compressed-tar"
+        "application/gzip"
+        "application/x-bzip2"
+        "application/x-xz"
+        "application/zstd"
+      ];
+      startupNotify = true;
+      settings = {
+        Keywords = "Luciole;Files;";
+        StartupWMClass = "dev.noctalia.luciole";
+      };
+    };
+
     # Desktop applications
     home.packages = with pkgs; [
       firefox-bin
