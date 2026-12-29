@@ -1,7 +1,21 @@
-{ config, ... }:
+{ config, pkgs, ... }:
 let
   dotfiles = "/etc/nix-darwin";
   link = path: config.lib.file.mkOutOfStoreSymlink "${dotfiles}/${path}";
+  godot = pkgs.stdenvNoCC.mkDerivation {
+    pname = "godot";
+    version = "4.6.3-stable";
+    src = pkgs.fetchurl {
+      url = "https://github.com/godotengine/godot/releases/download/4.6.3-stable/Godot_v4.6.3-stable_macos.universal.zip";
+      hash = "sha256-MGMPPpsR4Qs1wfkLqIFBhdzsQ/rhpINFFZvnVSxkv+g=";
+    };
+    nativeBuildInputs = [ pkgs.unzip ];
+    sourceRoot = ".";
+    installPhase = ''
+      mkdir -p "$out/Applications"
+      cp -R Godot.app "$out/Applications/"
+    '';
+  };
 in
 {
   imports = [ ./common.nix ];
@@ -12,6 +26,9 @@ in
       eval "$(/opt/homebrew/bin/brew shellenv)"
     fi
   '';
+
+  # Matches the version provided by the pinned NixOS package set.
+  home.packages = [ godot ];
 
   # Cmux saves edits directly to this configuration file.
   xdg.configFile."cmux/cmux.json".source = link "xdg/cmux/cmux.json";
