@@ -2,6 +2,7 @@
   description = "nix-darwin, NixOS & Home Manager configurations";
 
   inputs = {
+    aurora.url = "github:aurora-silicon/nixos-aurora/channel-testing";
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixpkgs-darwin.url = "github:NixOS/nixpkgs/nixpkgs-25.11-darwin";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -42,7 +43,7 @@
       ];
     };
 
-    mkNixOSSystem = { system ? "x86_64-linux", hostModule }: nixpkgs.lib.nixosSystem {
+    mkNixOSSystem = { system ? "x86_64-linux", nixpkgsInput ? nixpkgs, hostModule }: nixpkgsInput.lib.nixosSystem {
       inherit system;
       specialArgs = {
         inherit self inputs zen-browser;
@@ -84,6 +85,14 @@
     # Build with: nixos-rebuild build --flake .#BenjaminDesktop-NixOS
     nixosConfigurations."BenjaminDesktop-NixOS" = mkNixOSSystem {
       hostModule = ./hosts/nixos-desktop.nix;
+    };
+
+    # Preserve Aurora's nixpkgs and boot stack independently of the other hosts.
+    # Build on the Mac with: nixos-rebuild build --flake .#benjamin-mac-nixos
+    nixosConfigurations."benjamin-mac-nixos" = mkNixOSSystem {
+      system = "aarch64-linux";
+      nixpkgsInput = inputs.aurora.inputs.nixpkgs;
+      hostModule = ./hosts/nixos-mac.nix;
     };
 
     # Build with: home-manager switch --flake .#benjamin@linux-cdds-laptop

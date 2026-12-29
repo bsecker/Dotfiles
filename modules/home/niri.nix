@@ -20,6 +20,12 @@ let
   };
   waybarBase = builtins.head (builtins.fromJSON (builtins.readFile ../../xdg/waybar/template.json));
   waybarConfig = waybarBase // {
+    backlight = waybarBase.backlight // {
+      device = cfg.backlightDevice;
+      "on-click" = "$HOME/Dotfiles/xdg/waybar/scripts/brightness_picker.sh ${lib.escapeShellArg cfg.backlightDevice}";
+      "on-scroll-up" = "brightnessctl --device=${lib.escapeShellArg cfg.backlightDevice} set +5%";
+      "on-scroll-down" = "brightnessctl --device=${lib.escapeShellArg cfg.backlightDevice} set 5%-";
+    };
     "group/system" = waybarBase."group/system" // {
       modules = if cfg.hasBacklight then waybarBase."group/system".modules
         else builtins.filter (name: name != "backlight") waybarBase."group/system".modules;
@@ -36,6 +42,11 @@ in
       type = lib.types.bool;
       default = false;
       description = "Whether to show the laptop backlight control in Waybar.";
+    };
+    backlightDevice = lib.mkOption {
+      type = lib.types.str;
+      default = "intel_backlight";
+      description = "Backlight device used by Waybar and its brightness picker.";
     };
     swaylockPackage = lib.mkOption {
       type = lib.types.package;

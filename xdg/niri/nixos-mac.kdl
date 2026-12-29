@@ -1,0 +1,15 @@
+// Apple MacBook Pro 16-inch (M2 Pro). Let Aurora's notch setting select the
+// usable panel mode instead of hardcoding a resolution or DRM render node.
+output "eDP-1" {
+    scale 1.5
+}
+
+binds {
+    XF86MonBrightnessUp allow-when-locked=true { spawn "brightnessctl" "--device=apple-panel-bl" "set" "+5%"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "--device=apple-panel-bl" "set" "5%-"; }
+    XF86KbdBrightnessUp allow-when-locked=true { spawn "brightnessctl" "--class=leds" "--device=*kbd_backlight" "set" "+10%"; }
+    XF86KbdBrightnessDown allow-when-locked=true { spawn "brightnessctl" "--class=leds" "--device=*kbd_backlight" "set" "10%-"; }
+    XF86LaunchA { toggle-overview; }
+    // The built-in keyboard has no Print Screen key.
+    Mod+Shift+S { screenshot; }
+}

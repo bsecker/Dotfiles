@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-device="intel_backlight"
+device="${1:-intel_backlight}"
 current=$(brightnessctl --device="$device" get)
 max=$(brightnessctl --device="$device" max)
 percent=$((current * 100 / max))

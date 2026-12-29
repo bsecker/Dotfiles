@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 {
   programs.niri.enable = true;
   services.displayManager.gdm.enable = true;
@@ -13,7 +13,7 @@
   services.pipewire = {
     enable = true;
     alsa.enable = true;
-    alsa.support32Bit = true;
+    alsa.support32Bit = lib.mkDefault pkgs.stdenv.hostPlatform.isx86_64;
     pulse.enable = true;
   };
   security.rtkit.enable = true;

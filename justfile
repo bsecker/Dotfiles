@@ -10,6 +10,9 @@ work:
 desktop:
     sudo nixos-rebuild switch --flake .#BenjaminDesktop-NixOS
 
+mac-nixos:
+    sudo nixos-rebuild switch --flake .#benjamin-mac-nixos
+
 switch:
     #!/usr/bin/env bash
     CURRENT=$(cat current-computer)
@@ -19,6 +22,8 @@ switch:
         just work
     elif [[ $CURRENT == 'BenjaminDesktop-NixOS' ]]; then
         just desktop
+    elif [[ $CURRENT == 'benjamin-mac-nixos' ]]; then
+        just mac-nixos
     fi
 
 update:
