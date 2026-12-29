@@ -26,8 +26,10 @@ The Niri module generates `~/.config/niri/config.kdl` with includes of
 `xdg/niri/common.kdl` and the host KDL selected in `hosts/`. Niri needs version
 25.11 or newer for includes (check the Ubuntu-installed version). Put shared
 bindings and layout in `common.kdl`, outputs and hardware workarounds in the
-host KDL. Waybar uses `xdg/waybar/template.json` as its common JSON template; the
-Home Manager Niri module hides laptop-only backlight controls on the desktop.
+host KDL. Waybar themes live in `xdg/waybar/themes/`; the Home Manager Niri
+module hides the classic theme's backlight control on the desktop. Select
+`mac` or `classic` with `dotfiles.niri.waybarTheme` in the host's Home Manager
+configuration and apply the host configuration to change themes.
 Keep the checkout at `~/Dotfiles` on Linux: several user scripts and live
 symlinks rely on that path.
 

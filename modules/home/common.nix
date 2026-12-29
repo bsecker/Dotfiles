@@ -94,6 +94,7 @@ in
         thinking = "show";
       };
     };
+    mutableSettings = true;
     web.enable = true;
   };
 

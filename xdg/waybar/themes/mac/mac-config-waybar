@@ -1,0 +1,66 @@
+{
+  "name": "mac-menu-bar",
+  "layer": "top",
+  "position": "top",
+  "margin-top": 8,
+  "margin-left": 14,
+  "margin-right": 14,
+  "height": 34,
+  "spacing": 6,
+  "fixed-center": true,
+  "modules-left": ["custom/apple", "niri/window", "niri/workspaces"],
+  "modules-center": ["custom/notch"],
+  "modules-right": ["tray", "custom/bluetooth", "custom/network", "wireplumber", "battery", "clock"],
+
+  "custom/notch": {
+    "format": " ",
+    "tooltip": false
+  },
+
+  "custom/apple": {
+    "format": "",
+    "tooltip-format": "Applications · Right-click for power options",
+    "on-click": "fuzzel",
+    "on-click-right": "$HOME/Dotfiles/xdg/waybar/scripts/power_menu.sh"
+  },
+  "niri/window": {
+    "format": "{app_id}",
+    "max-length": 28,
+    "tooltip": false
+  },
+  "niri/workspaces": {
+    "format": "{icon}",
+    "format-icons": { "active": "●", "default": "○" }
+  },
+  "tray": { "icon-size": 13, "spacing": 8 },
+  "custom/bluetooth": {
+    "exec": "$HOME/Dotfiles/xdg/waybar/scripts/bluetooth_status.sh",
+    "interval": 5,
+    "on-click": "blueman-manager"
+  },
+  "custom/network": {
+    "exec": "$HOME/Dotfiles/xdg/waybar/scripts/network_status.sh",
+    "interval": 5,
+    "tooltip": false,
+    "on-click": "kitty -e nmtui"
+  },
+  "wireplumber": {
+    "format": "{icon}",
+    "format-muted": "󰖁",
+    "format-icons": ["", "", ""],
+    "scroll-step": 5,
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "on-click-right": "pavucontrol --tab=3"
+  },
+  "battery": {
+    "states": { "warning": 30, "critical": 15 },
+    "format": "{capacity}%  {icon}",
+    "format-charging": "{capacity}%  󰂄",
+    "format-plugged": "{capacity}%  ",
+    "format-icons": ["", "", "", "", ""]
+  },
+  "clock": {
+    "format": "{:%a %b %d  %I:%M %p}",
+    "tooltip-format": "<b>{:%B %Y}</b>\n<tt>{calendar}</tt>"
+  }
+}

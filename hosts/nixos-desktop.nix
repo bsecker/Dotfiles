@@ -53,6 +53,7 @@ in
   hardware.bluetooth.enable = true;
 
   # Prevent the Microsoft mouse receiver from waking the desktop.
+  # TODO this doesn't actually work
   services.udev.extraRules = ''
     ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="07fd", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
   '';
@@ -71,7 +72,6 @@ in
 
 
   programs.steam.enable = true;
-  services.tailscale.enable = true;
   services.zerotierone.enable = true;
 
   services.ollama = {

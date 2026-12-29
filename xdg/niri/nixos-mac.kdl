@@ -4,6 +4,12 @@ output "eDP-1" {
     scale 1.5
 }
 
+// give the mac some rounded windows, because everything else is round so why not
+window-rule {
+    geometry-corner-radius 12
+    clip-to-geometry true
+}
+
 binds {
     XF86MonBrightnessUp allow-when-locked=true { spawn "brightnessctl" "--device=apple-panel-bl" "set" "+5%"; }
     XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "--device=apple-panel-bl" "set" "5%-"; }

@@ -86,6 +86,8 @@ try {
   renderers.renderResult({ content: [], details: undefined }, { isPartial: false }, theme, { ...renderContext, isError: true });
   assert.equal(renderers.renderCall(args, theme, renderContext), nativePreview);
   const component = renderers.renderResult(edited, { expanded: true, isPartial: false }, theme, renderContext);
+  assert.equal(invalidations, 0);
+  await Promise.resolve();
   assert.equal(invalidations, 1);
   assert.notEqual(renderers.renderCall(args, theme, renderContext), nativePreview);
   assert.ok(component.render(40).length > 0);
@@ -125,7 +127,26 @@ try {
   const { access } = await import("node:fs/promises");
   await assert.rejects(() => access(join(directory, "not-created")), { code: "ENOENT" });
   assert.equal(resolver("read", () => undefined), undefined);
-  console.log("Passed: create, edit, parallel edits, failure, fallback, details, rendering, narrow widths, pre-execution and denied-edit previews.");
+
+  // Pi composes both slots in one pass; invalidating inside renderResult can append it twice.
+  const { initTheme } = await import(join(root, "dist/modes/interactive/theme/theme.js"));
+  const { ToolExecutionComponent } = await import(join(root, "dist/modes/interactive/components/tool-execution.js"));
+  initTheme("dark");
+  for (const [name, args, result] of [
+    ["edit", { path: "example.py", edits: [{ oldText: "6", newText: "7" }] }, edited],
+    ["write", { path: "example.py", content: "x = 7\n" }, created],
+  ]) {
+    let requestRender;
+    const ui = { requestRender: () => requestRender?.() };
+    const row = new ToolExecutionComponent(name, `row-${name}`, args, {}, resolver(name, () => undefined), ui, directory);
+    row.setArgsComplete();
+    await new Promise((resolve) => { requestRender = resolve; });
+    assert.equal(row.render(100).filter((line) => line.includes("Python")).length, 1, `${name} proposed diff`);
+    row.updateResult({ ...result, isError: false });
+    await Promise.resolve(); // Allow a queued refresh before inspecting the next frame.
+    assert.equal(row.render(100).filter((line) => line.includes("Python")).length, 1, `${name} completed diff`);
+  }
+  console.log("Passed: create, edit, parallel edits, failure, fallback, details, rendering, narrow widths, pre-execution and denied-edit previews, and single diffs in Pi tool rows.");
 } finally {
   handlers.get("session_shutdown")();
   await rm(directory, { recursive: true, force: true });

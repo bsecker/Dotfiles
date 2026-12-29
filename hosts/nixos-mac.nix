@@ -22,6 +22,12 @@ in
 
   networking.hostName = "benjamin-mac-nixos";
 
+  # Match PC modifier positions on the Apple keyboard, otherwise it
+  # defaults to using cmd key as the niri button, quite annoying
+  boot.extraModprobeConfig = ''
+    options hid_apple swap_opt_cmd=1
+  '';
+
   aurora.firstboot.passwordHooks = false;
   aurora.openssh.startAtBoot = true;
   aurora.update.flake = "${homeDir}/Dotfiles#benjamin-mac-nixos";
@@ -46,6 +52,7 @@ in
   home-manager.users.${username} = {
     imports = [ ../modules/home/linux.nix ../modules/home/niri.nix ];
     dotfiles.niri.hostConfig = ../xdg/niri/nixos-mac.kdl;
+    dotfiles.niri.waybarTheme = "mac";
     dotfiles.niri.hasBacklight = true;
     dotfiles.niri.backlightDevice = "apple-panel-bl";
   };

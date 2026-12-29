@@ -194,7 +194,9 @@ export default function difftastic(pi: ExtensionAPI): void {
         const ready = !options.isPartial && !context.isError && typeof output === "string";
         if (Boolean(context.state.difftasticReady) !== ready) {
           context.state.difftasticReady = ready;
-          context.invalidate();
+          // Pi is still composing this row. Invalidating synchronously rebuilds it
+          // before the current pass appends its result, leaving two copies.
+          queueMicrotask(() => context.invalidate());
         }
         if (ready && typeof output === "string") {
           const lines = output.split("\n");

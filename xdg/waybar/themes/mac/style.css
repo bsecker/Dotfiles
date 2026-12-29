@@ -1,0 +1,57 @@
+* {
+  font-family: "DejaVu Sans", "Iosevka Nerd Font";
+  font-size: 12px;
+  min-height: 0;
+}
+
+/* Keep the glass treatment on the controls, not across the camera housing. */
+window#waybar.mac-menu-bar {
+  background: transparent;
+  color: #202026;
+}
+
+#custom-notch { min-width: 240px; }
+
+.modules-left, .modules-right {
+  /* Screen-edge spacing is set in Waybar's config; leave room for the shadow. */
+  margin: 2px;
+  padding: 0 4px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.97), rgba(236, 238, 244, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+#custom-apple, #window, #tray, #custom-bluetooth, #custom-network,
+#wireplumber, #battery, #clock {
+  padding: 0 6px;
+  border-radius: 10px;
+}
+
+#custom-apple { font-size: 15px; }
+#window, #clock { font-weight: bold; }
+#custom-apple:hover, #custom-bluetooth:hover, #custom-network:hover,
+#wireplumber:hover, #clock:hover {
+  background: rgba(35, 41, 55, 0.08);
+}
+
+#workspaces button {
+  padding: 0 4px;
+  color: #575762;
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  box-shadow: none;
+  text-shadow: none;
+}
+#workspaces button.active { color: #005fcc; }
+#workspaces button:hover { background: rgba(35, 41, 55, 0.08); }
+#battery.warning { color: #885400; }
+#battery.critical { color: #b42318; }
+
+tooltip {
+  background: #fafafd;
+  border: 1px solid #d1d1d8;
+  border-radius: 12px;
+}
+tooltip label { color: #202026; }

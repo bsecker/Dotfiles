@@ -1,5 +1,6 @@
 { config, lib, pkgs, ... }:
 let
+  wallPaper = "Dotfiles/wallpapers/1.jpg";
   cfg = config.dotfiles.niri;
   dotfiles = "${config.home.homeDirectory}/Dotfiles";
   link = path: config.lib.file.mkOutOfStoreSymlink "${dotfiles}/${path}";
@@ -18,14 +19,18 @@ let
     };
     Install.WantedBy = [ "niri.service" ];
   };
-  waybarBase = builtins.head (builtins.fromJSON (builtins.readFile ../../xdg/waybar/template.json));
-  waybarConfig = waybarBase // {
+  waybarDir = "${config.xdg.configHome}/waybar";
+  waybarThemeDir = "${waybarDir}/themes/${cfg.waybarTheme}";
+  waybarTemplate = builtins.fromJSON (builtins.readFile ../../xdg/waybar/themes/classic/config.json);
+  waybarBase = if builtins.isList waybarTemplate then builtins.head waybarTemplate else waybarTemplate;
+  waybarConfig = waybarBase // lib.optionalAttrs (waybarBase ? backlight) {
     backlight = waybarBase.backlight // {
       device = cfg.backlightDevice;
       "on-click" = "$HOME/Dotfiles/xdg/waybar/scripts/brightness_picker.sh ${lib.escapeShellArg cfg.backlightDevice}";
       "on-scroll-up" = "brightnessctl --device=${lib.escapeShellArg cfg.backlightDevice} set +5%";
       "on-scroll-down" = "brightnessctl --device=${lib.escapeShellArg cfg.backlightDevice} set 5%-";
     };
+  } // lib.optionalAttrs (waybarBase ? "group/system") {
     "group/system" = waybarBase."group/system" // {
       modules = if cfg.hasBacklight then waybarBase."group/system".modules
         else builtins.filter (name: name != "backlight") waybarBase."group/system".modules;
@@ -37,6 +42,11 @@ in
     hostConfig = lib.mkOption {
       type = lib.types.path;
       description = "Host-specific Niri KDL included after the shared configuration.";
+    };
+    waybarTheme = lib.mkOption {
+      type = lib.types.enum [ "classic" "mac" ];
+      default = "classic";
+      description = "Waybar theme for this host.";
     };
     hasBacklight = lib.mkOption {
       type = lib.types.bool;
@@ -71,9 +81,9 @@ in
       xwayland-satellite
     ];
 
-    systemd.user.services.swaybg = mkNiriService "${pkgs.swaybg}/bin/swaybg -m fill -i %h/Dotfiles/wallpapers/6.jpg";
+    systemd.user.services.swaybg = mkNiriService "${pkgs.swaybg}/bin/swaybg -m fill -i %h/${wallPaper}";
     # Waybar does not auto-discover the generated file named "config".
-    systemd.user.services.waybar = mkNiriService "${pkgs.waybar}/bin/waybar --config ${config.xdg.configHome}/waybar/config --style ${config.xdg.configHome}/waybar/style.css";
+    systemd.user.services.waybar = mkNiriService ''${pkgs.waybar}/bin/waybar --config "${waybarThemeDir}/config.json" --style "${waybarThemeDir}/style.css"'';
     systemd.user.services.mako = mkNiriService "${pkgs.mako}/bin/mako";
     systemd.user.services.wlsunset = mkNiriService "${pkgs.wlsunset}/bin/wlsunset -t 3500 -s 19:00 -S 06:30";
     systemd.user.services.swayidle = mkNiriService "${pkgs.swayidle}/bin/swayidle -w timeout 601 'niri msg action power-off-monitors' timeout 600 '${cfg.swaylockPackage}/bin/swaylock -f' before-sleep '${cfg.swaylockPackage}/bin/swaylock -f'";
@@ -104,8 +114,10 @@ in
       include "${../../xdg/niri/common.kdl}"
       include "${cfg.hostConfig}"
     '';
-    xdg.configFile."waybar/config".text = builtins.toJSON [ waybarConfig ];
-    xdg.configFile."waybar/style.css".source = ../../xdg/waybar/style.css;
+    xdg.configFile."waybar/themes/classic/config.json".text = builtins.toJSON [ waybarConfig ];
+    xdg.configFile."waybar/themes/classic/style.css".source = ../../xdg/waybar/themes/classic/style.css;
+    xdg.configFile."waybar/themes/mac/config.json".source = ../../xdg/waybar/themes/mac/mac-config-waybar;
+    xdg.configFile."waybar/themes/mac/style.css".source = ../../xdg/waybar/themes/mac/style.css;
     xdg.configFile."waybar/scripts".source = link "xdg/waybar/scripts";
     xdg.configFile."mako".source = ../../xdg/mako;
     xdg.configFile."fuzzel/fuzzel.ini".source = ../../xdg/fuzzel/fuzzel.ini;

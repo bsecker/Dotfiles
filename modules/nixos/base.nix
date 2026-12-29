@@ -9,6 +9,7 @@
 
   programs.zsh.enable = true;
   users.defaultUserShell = pkgs.zsh;
+  services.tailscale.enable = true;
 
   # Share the desktop apps on hosts that opt into the Niri session.
   services.gvfs.enable = lib.mkIf config.programs.niri.enable true; # Luciole network stores
