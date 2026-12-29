@@ -23,7 +23,7 @@ window#waybar.mac-menu-bar {
 }
 
 #custom-apple, #window, #tray, #custom-bluetooth, #custom-network,
-#wireplumber, #battery, #clock {
+#wireplumber, #custom-audio-switcher, #backlight, #battery, #clock {
   padding: 0 6px;
   border-radius: 10px;
 }
@@ -31,7 +31,7 @@ window#waybar.mac-menu-bar {
 #custom-apple { font-size: 15px; }
 #window, #clock { font-weight: bold; }
 #custom-apple:hover, #custom-bluetooth:hover, #custom-network:hover,
-#wireplumber:hover, #clock:hover {
+#wireplumber:hover, #custom-audio-switcher:hover, #backlight:hover, #clock:hover {
   background: rgba(35, 41, 55, 0.08);
 }
 

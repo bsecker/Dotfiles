@@ -30,7 +30,7 @@ NixOS
 Status Bar: waybar, eww, or custom scripts
 Notifications: mako, swaync, or dunst
 App Launcher: rofi, wofi, fuzzel, or tofi
-Screen Locking: swaylock, hyprlock, or gtklock
+Screen Locking: hyprlock
 Idle Management: swayidle, hypridle
 System Tools: htop, btop, nm-applet, blueman, pavucontrol
 Audio Control: pavucontrol, pamixer scripts
@@ -96,15 +96,32 @@ The Mac-specific Niri configuration is `xdg/niri/nixos-mac.kdl`; Waybar uses
 `apple-panel-bl` rather than the Intel laptop's backlight. The camera notch is
 hidden before GDM starts unless an explicit `aurora-control notch on` preference
 has been saved. Display scaling defaults to 2; no panel mode is forced.
-Aurora's Touch ID services remain enabled; swaylock uses password authentication,
-not fingerprint unlock.
+Hyprlock uses Aurora's fprintd service for Touch ID unlock, with password
+unlock still available through PAM.
 
 Builds and configuration validation do not prove hardware behavior. After an
-approved activation, check GDM/Niri login, screen locking and password unlock,
+approved activation, check GDM/Niri login, screen locking and unlock by Touch ID
+and password,
 sound/speaker protection, screen and keyboard brightness, Wi-Fi/Bluetooth,
 external displays, and lid-close suspend/resume on the Mac.
 
 ## Setup (Ubuntu Home Manager)
+
+Home Manager manages Hyprlock's
+[Catppuccin Mocha config](https://github.com/catppuccin/hyprlock/tree/ed42b541c0070d6deb3bf16de2d983aaccec9480)
+and launches Ubuntu's native binary for PAM and graphics integration. Install
+it first with `sudo apt install hyprlock` on Ubuntu releases that package it
+(such as 26.04). The Ubuntu package provides `/etc/pam.d/hyprlock`; if a manual
+native install does not provide this file, create it with `sudoedit` before
+activation:
+
+```pam
+#%PAM-1.0
+@include common-auth
+```
+
+The lock service refuses to start without this file. After activation, test
+password unlock before relying on idle or suspend locking.
 
 ```
 # base install

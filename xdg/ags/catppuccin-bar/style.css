@@ -1,0 +1,79 @@
+window#catppuccin-bar {
+  background: @base;
+  color: @text;
+  font-family: monospace;
+  font-size: 12px;
+}
+
+.bar {
+  padding: 4px 10px;
+}
+
+.capsule {
+  background: @surface0;
+  border-radius: 999px;
+  padding: 0 5px;
+}
+
+.control,
+.menu-control > button {
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.control:hover,
+.menu-control > button:hover,
+.control:focus-visible,
+.menu-control > button:focus-visible {
+  background: @surface1;
+}
+
+.indicator {
+  padding: 4px 7px;
+}
+
+.workspaces .workspace {
+  padding: 6px 9px;
+}
+
+.workspace .dot {
+  background: @lavender;
+  border-radius: 50%;
+  min-width: 10px;
+  min-height: 10px;
+}
+
+.workspace.active .dot { background: @teal; }
+.workspace.urgent .dot { background: @red; }
+.bluetooth { color: @text; }
+.network { color: @peach; }
+.sound { color: @pink; }
+.brightness { color: @yellow; }
+.battery { color: @green; }
+.battery.critical { color: @red; }
+.date { color: @sapphire; }
+.clock { color: @lavender; }
+
+window#catppuccin-bar popover > contents {
+  background: @base;
+  color: @text;
+  border: 1px solid @surface1;
+  border-radius: 12px;
+  padding: 8px;
+}
+
+window#catppuccin-bar calendar {
+  color: @text;
+  background: @base;
+}
+
+window#catppuccin-bar calendar day:selected,
+window#catppuccin-bar scale highlight {
+  background: @lavender;
+  color: @base;
+}

@@ -24,7 +24,7 @@
           inputs.zen-browser.packages.${system}.default
           godot
           pkgs-unstable.obsidian
-          feh
+          qview
           krita
           unzip
           qbittorrent
@@ -33,6 +33,8 @@
         ]
         ++ lib.optional (!config.programs.firefox.enable) firefox-bin
         ++ builtins.filter (lib.meta.availableOn pkgs.stdenv.hostPlatform) [ discord spotify ];
+
+        xdg.configFile."luciole/colors.toml".source = ../../xdg/luciole/colors.toml;
 
         xdg.desktopEntries."dev.noctalia.luciole" = {
           name = "Files";

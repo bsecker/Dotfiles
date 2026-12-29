@@ -2,15 +2,15 @@
   "name": "mac-menu-bar",
   "layer": "top",
   "position": "top",
-  "margin-top": 8,
-  "margin-left": 14,
-  "margin-right": 14,
+  "margin-top": 16,
+  "margin-left": 16,
+  "margin-right": 16,
   "height": 34,
   "spacing": 6,
   "fixed-center": true,
   "modules-left": ["custom/apple", "niri/window", "niri/workspaces"],
   "modules-center": ["custom/notch"],
-  "modules-right": ["tray", "custom/bluetooth", "custom/network", "wireplumber", "battery", "clock"],
+  "modules-right": ["tray", "custom/bluetooth", "custom/network", "wireplumber", "custom/audio-switcher", "backlight", "battery", "clock"],
 
   "custom/notch": {
     "format": " ",
@@ -32,7 +32,7 @@
     "format": "{icon}",
     "format-icons": { "active": "●", "default": "○" }
   },
-  "tray": { "icon-size": 13, "spacing": 8 },
+  "tray": { "icon-size": 13, "spacing": 8, "ignore-list": ["blueman"] },
   "custom/bluetooth": {
     "exec": "$HOME/Dotfiles/xdg/waybar/scripts/bluetooth_status.sh",
     "interval": 5,
@@ -45,12 +45,21 @@
     "on-click": "kitty -e nmtui"
   },
   "wireplumber": {
-    "format": "{icon}",
+    "format": "{icon} {volume}%",
     "format-muted": "󰖁",
     "format-icons": ["", "", ""],
     "scroll-step": 5,
     "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
     "on-click-right": "pavucontrol --tab=3"
+  },
+  "custom/audio-switcher": {
+    "format": "󰓃",
+    "tooltip-format": "Audio output settings",
+    "on-click": "pavucontrol --tab=3"
+  },
+  "backlight": {
+    "format": "{icon} {percent}%",
+    "format-icons": ["󰃞", "󰃟", "󰃠"]
   },
   "battery": {
     "states": { "warning": 30, "critical": 15 },

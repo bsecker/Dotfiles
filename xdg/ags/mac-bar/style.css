@@ -1,0 +1,40 @@
+window.mac-bar {
+  background: transparent;
+  color: #202026;
+  font-family: "DejaVu Sans", "Iosevka Nerd Font";
+  font-size: 12px;
+}
+
+.mac-bar .pill {
+  margin: 2px;
+  padding: 0 4px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.97), rgba(236, 238, 244, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.mac-bar .control,
+.mac-bar .clock > button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 6px;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.mac-bar button.control:hover,
+.mac-bar .clock > button:hover {
+  background: rgba(35, 41, 55, 0.08);
+}
+
+.mac-bar .apple { font-size: 15px; }
+.mac-bar .focused, .mac-bar .clock > button { font-weight: bold; }
+.mac-bar .workspace { color: #575762; padding: 0 4px; }
+.mac-bar .workspace.active { color: #005fcc; }
+.mac-bar .warning { color: #885400; }
+.mac-bar .critical { color: #b42318; }

@@ -37,17 +37,7 @@ apply_theme() {
     --transition-duration 2.0 \
     --transition-pos "$random_pos"
 
-  update_hyprlock_wallpaper "$wallpaper_path"
   notify-send "Theme Switcher" "Applied: $wallpaper_name"
-}
-
-update_hyprlock_wallpaper() {
-  local wallpaper_path="$1"
-  local hyprlock_config="$HOME/.config/hypr/hyprlock.conf"
-
-  [[ ! -f "${hyprlock_config}.backup" ]] && cp "$hyprlock_config" "${hyprlock_config}.backup"
-
-  sed -i "/background {/,/}/{s|path = .*|path = $wallpaper_path|}" "$hyprlock_config"
 }
 
 restore_theme() {

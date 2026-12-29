@@ -12,6 +12,15 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
     home-manager-darwin.url = "github:nix-community/home-manager/master";
     home-manager-darwin.inputs.nixpkgs.follows = "nixpkgs-darwin";
+    ags = {
+      url = "github:Aylur/ags";
+      inputs.nixpkgs.follows = "aurora/nixpkgs";
+      inputs.astal.follows = "astal";
+    };
+    astal = {
+      url = "github:Aylur/astal";
+      inputs.nixpkgs.follows = "aurora/nixpkgs";
+    };
     luciole.url = "github:noctalia-dev/luciole";
     zen-browser = {
       url = "github:youwen5/zen-browser-flake";

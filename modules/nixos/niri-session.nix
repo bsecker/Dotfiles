@@ -5,7 +5,8 @@
   services.displayManager.defaultSession = "niri";
   systemd.services.display-manager.path = [ pkgs.niri ];
 
-  security.pam.services.swaylock = { };
+  # Keep PAM password-only; Hyprlock can talk to fprintd directly.
+  security.pam.services.hyprlock.fprintAuth = false;
   services.blueman.enable = lib.mkDefault config.hardware.bluetooth.enable;
 
   xdg.portal = {

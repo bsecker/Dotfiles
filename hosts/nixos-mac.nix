@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ inputs, lib, pkgs, ... }:
 let
   username = "benjamin";
   homeDir = "/home/${username}";
@@ -50,10 +50,17 @@ in
     extraShellAliases = { };
   };
   home-manager.users.${username} = {
-    imports = [ ../modules/home/linux.nix ../modules/home/niri.nix ];
+    imports = [
+      ../modules/home/linux.nix
+      ../modules/home/niri.nix
+      ../modules/home/zen-catppuccin.nix
+      (import ../modules/home/catppuccin-bar.nix inputs.ags.packages.${pkgs.stdenv.hostPlatform.system})
+    ];
     dotfiles.niri.hostConfig = ../xdg/niri/nixos-mac.kdl;
-    dotfiles.niri.waybarTheme = "mac";
+    dotfiles.niri.agsFlavor = "mocha";
     dotfiles.niri.hasBacklight = true;
     dotfiles.niri.backlightDevice = "apple-panel-bl";
+    dotfiles.zen.catppuccinProfile = "kiun4vgc.Default Profile";
+    programs.hyprlock.settings.auth.fingerprint.enabled = true;
   };
 }

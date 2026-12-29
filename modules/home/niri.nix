@@ -1,6 +1,6 @@
 { config, lib, pkgs, ... }:
 let
-  wallPaper = "Dotfiles/wallpapers/1.jpg";
+  wallPaper = "Dotfiles/wallpapers/blossom-filtered.webp";
   cfg = config.dotfiles.niri;
   dotfiles = "${config.home.homeDirectory}/Dotfiles";
   link = path: config.lib.file.mkOutOfStoreSymlink "${dotfiles}/${path}";
@@ -19,23 +19,28 @@ let
     };
     Install.WantedBy = [ "niri.service" ];
   };
+  lockScreen = "${pkgs.systemd}/bin/systemctl --user start hyprlock.service";
   waybarDir = "${config.xdg.configHome}/waybar";
   waybarThemeDir = "${waybarDir}/themes/${cfg.waybarTheme}";
-  waybarTemplate = builtins.fromJSON (builtins.readFile ../../xdg/waybar/themes/classic/config.json);
-  waybarBase = if builtins.isList waybarTemplate then builtins.head waybarTemplate else waybarTemplate;
-  waybarConfig = waybarBase // lib.optionalAttrs (waybarBase ? backlight) {
-    backlight = waybarBase.backlight // {
+  withWaybarBacklight = theme: theme // lib.optionalAttrs (theme ? backlight) {
+    backlight = theme.backlight // {
       device = cfg.backlightDevice;
       "on-click" = "$HOME/Dotfiles/xdg/waybar/scripts/brightness_picker.sh ${lib.escapeShellArg cfg.backlightDevice}";
       "on-scroll-up" = "brightnessctl --device=${lib.escapeShellArg cfg.backlightDevice} set +5%";
       "on-scroll-down" = "brightnessctl --device=${lib.escapeShellArg cfg.backlightDevice} set 5%-";
     };
-  } // lib.optionalAttrs (waybarBase ? "group/system") {
-    "group/system" = waybarBase."group/system" // {
-      modules = if cfg.hasBacklight then waybarBase."group/system".modules
-        else builtins.filter (name: name != "backlight") waybarBase."group/system".modules;
-    };
   };
+  waybarModules = builtins.filter (name: cfg.hasBacklight || name != "backlight");
+  classicWaybar = builtins.head (builtins.fromJSON (builtins.readFile ../../xdg/waybar/themes/classic/config.json));
+  classicWaybarConfig = withWaybarBacklight (classicWaybar // {
+    "group/system" = classicWaybar."group/system" // {
+      modules = waybarModules classicWaybar."group/system".modules;
+    };
+  });
+  macWaybar = builtins.fromJSON (builtins.readFile ../../xdg/waybar/themes/mac/mac-config-waybar);
+  macWaybarConfig = withWaybarBacklight (macWaybar // {
+    "modules-right" = waybarModules macWaybar."modules-right";
+  });
 in
 {
   options.dotfiles.niri = {
@@ -43,6 +48,7 @@ in
       type = lib.types.path;
       description = "Host-specific Niri KDL included after the shared configuration.";
     };
+    enableWaybar = lib.mkEnableOption "the Waybar status bar" // { default = true; };
     waybarTheme = lib.mkOption {
       type = lib.types.enum [ "classic" "mac" ];
       default = "classic";
@@ -51,17 +57,12 @@ in
     hasBacklight = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Whether to show the laptop backlight control in Waybar.";
+      description = "Whether to show the laptop backlight control in the status bar.";
     };
     backlightDevice = lib.mkOption {
       type = lib.types.str;
       default = "intel_backlight";
-      description = "Backlight device used by Waybar and its brightness picker.";
-    };
-    swaylockPackage = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.swaylock;
-      description = "The swaylock package used by the Niri session.";
+      description = "Backlight device used by the status bar.";
     };
   };
 
@@ -69,24 +70,37 @@ in
     home.packages = with pkgs; [
       kitty
       fuzzel
-      waybar
       pavucontrol
       playerctl
       mako
-      cfg.swaylockPackage
+      nerd-fonts.jetbrains-mono
       brightnessctl
       wlsunset
       wl-clipboard
       pomodoro
       xwayland-satellite
-    ];
+    ] ++ lib.optional cfg.enableWaybar pkgs.waybar;
 
     systemd.user.services.swaybg = mkNiriService "${pkgs.swaybg}/bin/swaybg -m fill -i %h/${wallPaper}";
     # Waybar does not auto-discover the generated file named "config".
-    systemd.user.services.waybar = mkNiriService ''${pkgs.waybar}/bin/waybar --config "${waybarThemeDir}/config.json" --style "${waybarThemeDir}/style.css"'';
+    systemd.user.services.waybar = lib.mkIf cfg.enableWaybar (mkNiriService ''${pkgs.waybar}/bin/waybar --config "${waybarThemeDir}/config.json" --style "${waybarThemeDir}/style.css"'');
     systemd.user.services.mako = mkNiriService "${pkgs.mako}/bin/mako";
     systemd.user.services.wlsunset = mkNiriService "${pkgs.wlsunset}/bin/wlsunset -t 3500 -s 19:00 -S 06:30";
-    systemd.user.services.swayidle = mkNiriService "${pkgs.swayidle}/bin/swayidle -w timeout 601 'niri msg action power-off-monitors' timeout 600 '${cfg.swaylockPackage}/bin/swaylock -f' before-sleep '${cfg.swaylockPackage}/bin/swaylock -f'";
+    # Hyprlock stays in the foreground. A shared unit lets swayidle return
+    # without waiting for an unlock and prevents duplicate lock processes.
+    systemd.user.services.hyprlock = {
+      Unit = {
+        Description = "Lock the Niri session";
+        PartOf = [ "graphical-session.target" ];
+        AssertPathExists = "/etc/pam.d/hyprlock";
+      };
+      Service = {
+        Type = "exec";
+        # Capture the desktop before the lock surfaces are shown.
+        ExecStart = lib.getExe config.programs.hyprlock.package;
+      };
+    };
+    systemd.user.services.swayidle = mkNiriService "${pkgs.swayidle}/bin/swayidle -w timeout 600 '${lockScreen}' timeout 601 'niri msg action power-off-monitors' before-sleep '${lockScreen}' lock '${lockScreen}'";
     systemd.user.services.pomodoro = mkNiriService "${pomodoro}/bin/pomodoro daemon";
     systemd.user.services.openai-codex-usage = {
       Unit.Description = "Refresh OpenAI Codex usage cache";
@@ -105,23 +119,37 @@ in
       Install.WantedBy = [ "timers.target" ];
     };
 
-    xdg.configFile."kitty/kitty.conf".text = ''
-      include current-theme.conf
-      allow_remote_control socket-only
-      listen_on unix:''${XDG_RUNTIME_DIR}/kitty-{kitty_pid}
-    '';
+    xdg.configFile."kitty/kitty.conf".source = ../../xdg/kitty/kitty.conf;
+    xdg.configFile."kitty/catppuccin-mocha.conf".source = ../../xdg/kitty/catppuccin-mocha.conf;
     xdg.configFile."niri/config.kdl".text = ''
       include "${../../xdg/niri/common.kdl}"
       include "${cfg.hostConfig}"
     '';
-    xdg.configFile."waybar/themes/classic/config.json".text = builtins.toJSON [ waybarConfig ];
-    xdg.configFile."waybar/themes/classic/style.css".source = ../../xdg/waybar/themes/classic/style.css;
-    xdg.configFile."waybar/themes/mac/config.json".source = ../../xdg/waybar/themes/mac/mac-config-waybar;
-    xdg.configFile."waybar/themes/mac/style.css".source = ../../xdg/waybar/themes/mac/style.css;
-    xdg.configFile."waybar/scripts".source = link "xdg/waybar/scripts";
+    xdg.configFile."waybar/themes/classic/config.json" = lib.mkIf cfg.enableWaybar {
+      text = builtins.toJSON [ classicWaybarConfig ];
+    };
+    xdg.configFile."waybar/themes/classic/style.css" = lib.mkIf cfg.enableWaybar {
+      source = ../../xdg/waybar/themes/classic/style.css;
+    };
+    xdg.configFile."waybar/themes/mac/config.json" = lib.mkIf cfg.enableWaybar {
+      text = builtins.toJSON macWaybarConfig;
+    };
+    xdg.configFile."waybar/themes/mac/style.css" = lib.mkIf cfg.enableWaybar {
+      source = ../../xdg/waybar/themes/mac/style.css;
+    };
+    xdg.configFile."waybar/scripts" = lib.mkIf cfg.enableWaybar {
+      source = link "xdg/waybar/scripts";
+    };
     xdg.configFile."mako".source = ../../xdg/mako;
     xdg.configFile."fuzzel/fuzzel.ini".source = ../../xdg/fuzzel/fuzzel.ini;
-    xdg.configFile."swaylock".source = ../../xdg/swaylock;
+    programs.hyprlock = {
+      enable = true;
+      extraConfig = builtins.replaceStrings
+        [ "$HOME/.config/hypr/mocha.conf" "$HOME/.config/background" "blur_passes = 0" ]
+        [ "${config.xdg.configHome}/hypr/mocha.conf" "screenshot" "blur_passes = 4\n  blur_size = 8" ]
+        (builtins.readFile ../../xdg/hyprlock/hyprlock.conf);
+    };
+    xdg.configFile."hypr/mocha.conf".source = ../../xdg/hyprlock/mocha.conf;
     xdg.dataFile."applications/chromium_daemon.desktop".source = ../../xdg/applications/chromium_daemon.desktop;
   };
 }
