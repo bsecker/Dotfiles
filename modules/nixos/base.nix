@@ -14,14 +14,42 @@
   # Share the desktop apps on hosts that opt into the Niri session.
   services.gvfs.enable = lib.mkIf config.programs.niri.enable true; # Luciole network stores
   home-manager.sharedModules = lib.mkIf config.programs.niri.enable [
+    inputs.zen-browser.homeModules.beta
     ({ pkgs, pkgs-unstable, ... }:
       let
         system = pkgs.stdenv.hostPlatform.system;
       in
       {
+        programs.zen-browser = {
+          enable = true;
+          profiles.default = {
+            presets.catppuccin = {
+              enable = true;
+              flavor = "Mocha";
+              accent = "Mauve";
+            };
+            # Some hacky workarounds to make zen's sidebar look nice and catppuccin-ey
+            userChrome = ''
+              @import "catppuccin/userChrome.css";
+
+              /* Zen sets workspace backgrounds inline on these layers, not on :root. */
+              @media (prefers-color-scheme: dark) {
+                #zen-browser-background {
+                  --zen-main-browser-background: #181825 !important;
+                  --zen-main-browser-background-old: #181825 !important;
+                }
+
+                #zen-toolbar-background {
+                  --zen-main-browser-background-toolbar: #181825 !important;
+                  --zen-main-browser-background-toolbar-old: #181825 !important;
+                }
+              }
+            '';
+          };
+        };
+
         home.packages = with pkgs; [
           inputs.luciole.packages.${system}.default
-          inputs.zen-browser.packages.${system}.default
           godot
           pkgs-unstable.obsidian
           qview
@@ -36,6 +64,7 @@
 
         xdg.configFile."luciole/colors.toml".source = ../../xdg/luciole/colors.toml;
 
+        # manually create a custom desktop entry so that I don't have to keep remembering the name "Luciole"
         xdg.desktopEntries."dev.noctalia.luciole" = {
           name = "Files";
           genericName = "File Manager";

@@ -1,6 +1,7 @@
 { config, lib, pkgs, ... }:
 let
-  wallPaper = "Dotfiles/wallpapers/blossom-filtered.webp";
+  # wallPaper = "Dotfiles/wallpapers/city-japan-artwork.jpg";
+  wallPaper = "Dotfiles/wallpapers/cloudy-landscape.jpg";
   cfg = config.dotfiles.niri;
   dotfiles = "${config.home.homeDirectory}/Dotfiles";
   link = path: config.lib.file.mkOutOfStoreSymlink "${dotfiles}/${path}";

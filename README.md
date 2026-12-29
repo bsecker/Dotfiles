@@ -105,6 +105,18 @@ and password,
 sound/speaker protection, screen and keyboard brightness, Wi-Fi/Bluetooth,
 external displays, and lid-close suspend/resume on the Mac.
 
+## Zen Browser theme
+
+The NixOS Zen Browser package and its [Catppuccin Mocha (Mauve) theme](https://github.com/catppuccin/zen-browser)
+are managed by the [Zen Browser Home Manager module](https://github.com/0xc000022070/zen-browser-flake#home-manager-reference).
+The manual Ubuntu install and macOS Homebrew cask are unchanged.
+
+To keep using an existing NixOS browser profile, set `programs.zen-browser.profiles.default.path`
+and `.name` in the host's Home Manager config before the first switch. Find
+these values in Zen's `profiles.ini` (usually `~/.config/zen/profiles.ini`) or
+`about:profiles`. Otherwise Home Manager selects a new profile named `default`;
+it does not move or delete the old profile's data.
+
 ## Setup (Ubuntu Home Manager)
 
 Home Manager manages Hyprlock's

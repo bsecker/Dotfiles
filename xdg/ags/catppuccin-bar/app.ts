@@ -308,7 +308,7 @@ function buildBar() {
     exclusivity: Astal.Exclusivity.EXCLUSIVE,
   })
   // The 16-inch MacBook Pro's notch is 74 panel pixels, or 49 logical pixels at 1.5×.
-  const layout = new Gtk.CenterBox({ css_classes: ["bar"], height_request: 45 })
+  const layout = new Gtk.CenterBox({ css_classes: ["bar"], height_request: 42 })
   layout.set_start_widget(workspaceSwitcher(monitor.get_connector()))
   const right = new Gtk.Box({ spacing: 8, halign: Gtk.Align.END })
   const light = brightness()

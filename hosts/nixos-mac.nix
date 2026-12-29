@@ -53,14 +53,16 @@ in
     imports = [
       ../modules/home/linux.nix
       ../modules/home/niri.nix
-      ../modules/home/zen-catppuccin.nix
       (import ../modules/home/catppuccin-bar.nix inputs.ags.packages.${pkgs.stdenv.hostPlatform.system})
     ];
     dotfiles.niri.hostConfig = ../xdg/niri/nixos-mac.kdl;
     dotfiles.niri.agsFlavor = "mocha";
     dotfiles.niri.hasBacklight = true;
     dotfiles.niri.backlightDevice = "apple-panel-bl";
-    dotfiles.zen.catppuccinProfile = "kiun4vgc.Default Profile";
+    programs.zen-browser.profiles.default = {
+      name = "Default Profile";
+      path = "kiun4vgc.Default Profile";
+    };
     programs.hyprlock.settings.auth.fingerprint.enabled = true;
   };
 }
