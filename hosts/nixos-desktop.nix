@@ -1,4 +1,4 @@
-{ config, inputs, lib, modulesPath, pkgs, pkgs-unstable, zen-browser, ... }:
+{ config, lib, modulesPath, pkgs, ... }:
 let
   username = "benjamin";
   homeDir = "/home/${username}";
@@ -6,7 +6,6 @@ in
 {
   # Host modules
   imports = [
-    inputs.luciole.nixosModules.default
     (modulesPath + "/installer/scan/not-detected.nix")
     ../modules/nixos/niri-session.nix
     ../modules/nixos/heos-speakers.nix
@@ -52,22 +51,16 @@ in
   hardware.nvidia.powerManagement.enable = true;
   hardware.nvidia.powerManagement.kernelSuspendNotifier = true;
   hardware.bluetooth.enable = true;
-  services.blueman.enable = true;
 
   # Prevent the Microsoft mouse receiver from waking the desktop.
   services.udev.extraRules = ''
     ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="07fd", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
   '';
 
-  # Host identity, networking, and locale
+  # Host identity and networking
   networking.hostName = "BenjaminDesktop-NixOS";
   networking.networkmanager.enable = true;
-  time.timeZone = "Europe/Zurich";
-  i18n.defaultLocale = "en_GB.UTF-8";
-  services.xserver.xkb = {
-    layout = "us";
-    variant = "";
-  };
+  services.xserver.xkb.variant = "";
 
   # User account
   users.users.${username} = {
@@ -80,8 +73,6 @@ in
   programs.steam.enable = true;
   services.tailscale.enable = true;
   services.zerotierone.enable = true;
-  programs.luciole.enable = true;
-  services.gvfs.enable = true; # needed for luciole to use network stores
 
   services.ollama = {
     enable = true;
@@ -91,7 +82,6 @@ in
 
   # NixOS system settings
   programs.nix-ld.enable = true;
-  nixpkgs.config.allowUnfree = true;
 
   # override btop to enable CUDA support
   nixpkgs.overlays = [
@@ -107,7 +97,6 @@ in
 
   system.stateVersion = "26.05";
 
-  # Home Manager: desktop-specific user configuration
   home-manager.extraSpecialArgs = {
     inherit username homeDir;
     gitEmail = "benjamin.secker@gmail.com";
@@ -115,57 +104,6 @@ in
   };
   home-manager.users.${username} = {
     imports = [ ../modules/home/linux.nix ../modules/home/niri.nix ];
-
-    xdg.desktopEntries."dev.noctalia.luciole" = {
-      name = "Files";
-      genericName = "File Manager";
-      comment = "Browse and manage files with Luciole";
-      exec = "luciole %F";
-      icon = "dev.noctalia.luciole";
-      terminal = false;
-      categories = [ "System" "FileTools" "FileManager" ];
-      mimeType = [
-        "inode/directory"
-        "application/zip"
-        "application/x-tar"
-        "application/x-7z-compressed"
-        "application/vnd.rar"
-        "application/x-rar"
-        "application/x-rar-compressed"
-        "application/x-compressed-tar"
-        "application/x-bzip2-compressed-tar"
-        "application/x-bzip-compressed-tar"
-        "application/x-xz-compressed-tar"
-        "application/x-zstd-compressed-tar"
-        "application/gzip"
-        "application/x-bzip2"
-        "application/x-xz"
-        "application/zstd"
-      ];
-      startupNotify = true;
-      settings = {
-        Keywords = "Luciole;Files;";
-        StartupWMClass = "dev.noctalia.luciole";
-      };
-    };
-
-    # Desktop applications
-    home.packages = with pkgs; [
-      firefox-bin
-      zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.default
-      discord
-      godot
-      pkgs-unstable.obsidian
-      feh
-      krita
-      unzip
-      qbittorrent
-      vlc
-      spotify
-      prismlauncher
-    ];
-
-    # Niri host-specific settings
     dotfiles.niri.hostConfig = ../xdg/niri/nixos-desktop.kdl;
     dotfiles.niri.hasBacklight = false;
   };

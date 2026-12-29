@@ -61,6 +61,7 @@ in
       fuzzel
       waybar
       pavucontrol
+      playerctl
       mako
       cfg.swaylockPackage
       brightnessctl

@@ -18,7 +18,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
-  outputs = inputs@{ self, nix-darwin, nixpkgs, nixpkgs-unstable, home-manager, home-manager-darwin, zen-browser, ... }:
+  outputs = inputs@{ self, nix-darwin, nixpkgs, nixpkgs-unstable, home-manager, home-manager-darwin, ... }:
   let
     unstableFor = system: import nixpkgs-unstable { inherit system; config.allowUnfree = true; };
     homeManagerIntegration = {
@@ -46,7 +46,7 @@
     mkNixOSSystem = { system ? "x86_64-linux", nixpkgsInput ? nixpkgs, hostModule }: nixpkgsInput.lib.nixosSystem {
       inherit system;
       specialArgs = {
-        inherit self inputs zen-browser;
+        inherit self inputs;
         pkgs-unstable = unstableFor system;
       };
       modules = [

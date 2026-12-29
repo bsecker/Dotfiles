@@ -1,9 +1,12 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 {
   programs.niri.enable = true;
   services.displayManager.gdm.enable = true;
   services.displayManager.defaultSession = "niri";
   systemd.services.display-manager.path = [ pkgs.niri ];
+
+  security.pam.services.swaylock = { };
+  services.blueman.enable = lib.mkDefault config.hardware.bluetooth.enable;
 
   xdg.portal = {
     enable = true;

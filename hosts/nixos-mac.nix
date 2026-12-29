@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ lib, ... }:
 let
   username = "benjamin";
   homeDir = "/home/${username}";
@@ -21,9 +21,6 @@ in
   };
 
   networking.hostName = "benjamin-mac-nixos";
-  time.timeZone = "Europe/Zurich";
-  i18n.defaultLocale = "en_GB.UTF-8";
-  services.xserver.xkb.layout = "us";
 
   aurora.firstboot.passwordHooks = false;
   aurora.openssh.startAtBoot = true;
@@ -35,11 +32,8 @@ in
     hashedPasswordFile = "/var/lib/aurora/owner-password.hash";
   };
   services.openssh.enable = true;
-  services.blueman.enable = true;
   services.power-profiles-daemon.enable = true;
   services.gnome.gnome-keyring.enable = true;
-  security.pam.services.swaylock = { };
-  nixpkgs.config.allowUnfree = true;
 
   # Keep Aurora's browser preferences and graphics integration.
   programs.firefox.enable = true;
@@ -54,6 +48,5 @@ in
     dotfiles.niri.hostConfig = ../xdg/niri/nixos-mac.kdl;
     dotfiles.niri.hasBacklight = true;
     dotfiles.niri.backlightDevice = "apple-panel-bl";
-    home.packages = [ pkgs.playerctl ];
   };
 }

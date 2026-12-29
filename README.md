@@ -63,6 +63,8 @@ The host-specific boot and filesystem settings are in `hosts/nixos-desktop.nix`.
 
 ## Setup (Apple Silicon NixOS / Aurora)
 
+**slop warning**
+
 The `benjamin-mac-nixos` host uses Aurora's Apple Silicon modules, overlays, and
 its own pinned nixpkgs, independently of the desktop's nixpkgs. It retains the
 installer's minimal profile for the hardware stack, with this repo's Niri
