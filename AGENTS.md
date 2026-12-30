@@ -2,6 +2,7 @@
 - never run `just` commands or `nix switch` commands without approval first
 - validate both generated Niri host configurations with `niri validate -c <generated-config>` after Niri configuration changes
 - when I refer to pi, I am talking about pi agent, not raspberry pi
+- do NOT update the README unless asked. Suggest it could be updated when it's relevant and I will decide.
 
 ## Configuration ownership
 

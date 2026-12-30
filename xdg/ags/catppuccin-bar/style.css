@@ -1,18 +1,32 @@
-window#catppuccin-bar {
+window#catppuccin-bar.catppuccin-bar,
+.catppuccin-bar .bar {
   background: @base;
+  background-clip: border-box;
+  border: 0;
+  box-shadow: none;
+  outline: none;
   color: @text;
   font-family: monospace;
   font-size: 12px;
 }
 
-.bar {
+.topbar {
   padding: 4px 10px;
+}
+
+.sidebar {
+  padding: 10px 4px;
 }
 
 .capsule {
   background: @surface0;
   border-radius: 999px;
   padding: 0 5px;
+}
+
+.sidebar .capsule {
+  border-radius: 16px;
+  padding: 5px 0;
 }
 
 .control,
@@ -37,6 +51,10 @@ window#catppuccin-bar {
   padding: 4px 7px;
 }
 
+.sidebar .indicator {
+  padding: 5px 4px;
+}
+
 .workspaces .workspace {
   padding: 6px 9px;
 }
@@ -59,7 +77,7 @@ window#catppuccin-bar {
 .date { color: @sapphire; }
 .clock { color: @lavender; }
 
-window#catppuccin-bar popover > contents {
+.catppuccin-bar popover > contents {
   background: @base;
   color: @text;
   border: 1px solid @surface1;
@@ -67,13 +85,13 @@ window#catppuccin-bar popover > contents {
   padding: 8px;
 }
 
-window#catppuccin-bar calendar {
+.catppuccin-bar calendar {
   color: @text;
   background: @base;
 }
 
-window#catppuccin-bar calendar day:selected,
-window#catppuccin-bar scale highlight {
+.catppuccin-bar calendar day:selected,
+.catppuccin-bar scale highlight {
   background: @lavender;
   color: @base;
 }

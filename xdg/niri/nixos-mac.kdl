@@ -4,6 +4,13 @@ output "eDP-1" {
     scale 1.5
 }
 
+// ultrawide monitor
+output "Samsung Electric Company LS49AG95 HNTW500047" {
+    mode "5120x1440@143.979"
+    scale 1
+    position x=2560 y=0
+}
+
 // give the mac some rounded windows, because everything else is round so why not
 window-rule {
     geometry-corner-radius 12

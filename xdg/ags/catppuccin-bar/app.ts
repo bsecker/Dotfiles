@@ -2,6 +2,7 @@ import app from "ags/gtk4/app"
 import { Astal, Gtk } from "ags/gtk4"
 import { execAsync, subprocess } from "ags/process"
 import { interval } from "ags/time"
+import Gdk from "gi://Gdk?version=4.0"
 import GLib from "gi://GLib"
 import System from "system"
 import Battery from "gi://AstalBattery"
@@ -18,6 +19,7 @@ import style from "./style.css"
 const palettes: Record<string, string> = { latte, frappe, macchiato, mocha }
 const flavor = GLib.getenv("AGS_FLAVOR") ?? "mocha"
 const backlight = GLib.getenv("AGS_BACKLIGHT_DEVICE")
+const ultrawideAspectRatio = 2.3 // Includes 21:9 and 32:9, but not 16:9 or 16:10.
 const percent = (value: number) => Math.round(value * 100)
 const clamp = (value: number, min = 0) => Math.min(1, Math.max(min, value))
 
@@ -25,16 +27,22 @@ function run(...argv: string[]) {
   return execAsync(argv).catch((error) => console.warn(`${argv[0]}: ${error}`))
 }
 
-function capsule(...children: Gtk.Widget[]) {
-  const box = new Gtk.Box({ css_classes: ["capsule"], valign: Gtk.Align.CENTER })
+type BarContext = {
+  orientation: Gtk.Orientation
+  popoverPosition: Gtk.PositionType
+  cleanup: (() => void)[]
+}
+
+function capsule({ orientation }: BarContext, ...children: Gtk.Widget[]) {
+  const box = new Gtk.Box({ orientation, css_classes: ["capsule"] })
   for (const child of children) box.append(child)
   return box
 }
 
-function indicator(name: string, iconName: string) {
-  const box = new Gtk.Box({ spacing: 5, css_classes: ["indicator", name] })
+function indicator({ orientation }: BarContext, name: string, iconName: string) {
+  const box = new Gtk.Box({ orientation, spacing: orientation === Gtk.Orientation.VERTICAL ? 2 : 5, css_classes: ["indicator", name] })
   const icon = new Gtk.Image({ icon_name: iconName, pixel_size: 14 })
-  const label = new Gtk.Label({ visible: false })
+  const label = new Gtk.Label({ visible: false, justify: Gtk.Justification.CENTER })
   box.append(icon)
   box.append(label)
   return {
@@ -80,8 +88,8 @@ type NiriEvent = {
   WorkspaceUrgencyChanged?: { id: number; urgent: boolean }
 }
 
-function workspaceSwitcher(output: string | null) {
-  const box = capsule()
+function workspaceSwitcher(output: string | null, bar: BarContext) {
+  const box = capsule(bar)
   box.add_css_class("workspaces")
   let workspaces: Workspace[] = []
   let buttons = new Map<number, Gtk.Button>()
@@ -108,7 +116,12 @@ function workspaceSwitcher(output: string | null) {
       while ((child = box.get_first_child())) box.remove(child)
       const list = workspaces.filter((ws) => !output || ws.output === output).sort((a, b) => a.idx - b.idx)
       for (const ws of list) {
-        const widget = button(new Gtk.Box({ css_classes: ["dot"] }), async () => {
+        const dot = new Gtk.Box({
+          css_classes: ["dot"],
+          halign: Gtk.Align.CENTER,
+          valign: Gtk.Align.CENTER,
+        })
+        const widget = button(dot, async () => {
           try {
             if (ws.output && !workspaces.some((w) => w.output === ws.output && w.is_focused)) {
               await execAsync(["niri", "msg", "action", "focus-monitor", ws.output])
@@ -144,16 +157,16 @@ function workspaceSwitcher(output: string | null) {
       System.exit(1)
     }
   })
-  app.connect("shutdown", () => {
+  bar.cleanup.push(() => {
     stopping = true
     stream.kill()
   })
   return box
 }
 
-function bluetoothStatus() {
+function bluetoothStatus(bar: BarContext) {
   const bt = Bluetooth.get_default()
-  const item = indicator("bluetooth", "bluetooth-disabled-symbolic")
+  const item = indicator(bar, "bluetooth", "bluetooth-disabled-symbolic")
   const widget = button(item.box, () => run("blueman-manager"))
   function update() {
     item.icon.icon_name = bt.is_connected ? "bluetooth-active-symbolic"
@@ -162,15 +175,16 @@ function bluetoothStatus() {
     widget.sensitive = !!bt.adapter
   }
   for (const signal of ["notify::is-powered", "notify::is-connected", "adapter-added", "adapter-removed"]) {
-    bt.connect(signal, update)
+    const id = bt.connect(signal, update)
+    bar.cleanup.push(() => bt.disconnect(id))
   }
   update()
   return widget
 }
 
-function networkStatus() {
+function networkStatus(bar: BarContext) {
   const net = Network.get_default()
-  const item = indicator("network", "network-offline-symbolic")
+  const item = indicator(bar, "network", "network-offline-symbolic")
   const widget = button(item.box, () => run("kitty", "-e", "nmtui"))
   let disconnect = () => {}
   function update() {
@@ -192,16 +206,22 @@ function networkStatus() {
     }
     update()
   }
-  net.connect("notify::wifi", watchDevices)
-  net.connect("notify::wired", watchDevices)
-  net.connect("notify::primary", update)
+  const wifiSignal = net.connect("notify::wifi", watchDevices)
+  const wiredSignal = net.connect("notify::wired", watchDevices)
+  const primarySignal = net.connect("notify::primary", update)
+  bar.cleanup.push(() => {
+    net.disconnect(wifiSignal)
+    net.disconnect(wiredSignal)
+    net.disconnect(primarySignal)
+    disconnect()
+  })
   watchDevices()
   return widget
 }
 
-function sound() {
+function sound(bar: BarContext) {
   const speaker = Wp.get_default().default_speaker
-  const item = indicator("sound", "audio-volume-muted-symbolic")
+  const item = indicator(bar, "sound", "audio-volume-muted-symbolic")
   const widget = button(item.box, () => { speaker.mute = !speaker.mute })
   const rightClick = new Gtk.GestureClick({ button: 3 })
   rightClick.connect("released", () => run("pavucontrol", "--tab=3"))
@@ -213,22 +233,23 @@ function sound() {
     item.text(widget.sensitive ? `${percent(speaker.volume)}%` : "")
     widget.tooltip_text = `${speaker.description || "Sound"} · Click to mute · Scroll to adjust · Right-click for settings`
   }
-  speaker.connect("notify", update)
+  const id = speaker.connect("notify", update)
+  bar.cleanup.push(() => speaker.disconnect(id))
   update()
   return widget
 }
 
-function brightness() {
+function brightness(bar: BarContext) {
   if (backlight === "") return null
   const devices = Brightness.get_default()
   const screen = backlight ? devices.backlights.get_device(backlight) : devices.screen
   if (!screen) return null
-  const item = indicator("brightness", "display-brightness-symbolic")
+  const item = indicator(bar, "brightness", "display-brightness-symbolic")
   const widget = new Gtk.MenuButton({ child: item.box, css_classes: ["menu-control"], tooltip_text: "Screen brightness · Scroll to adjust" })
   const scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 5, 100, 1)
   scale.width_request = 180
   scale.draw_value = true
-  const popover = new Gtk.Popover({ child: scale, position: Gtk.PositionType.BOTTOM })
+  const popover = new Gtk.Popover({ child: scale, position: bar.popoverPosition })
   widget.popover = popover
   let updating = false
   function update() {
@@ -242,14 +263,15 @@ function brightness() {
     if (!updating) screen.brightness = scale.get_value() / 100
   })
   scroll(widget, (step) => { screen.brightness = clamp(screen.brightness + step, 0.05) })
-  screen.connect("notify::brightness", update)
+  const id = screen.connect("notify::brightness", update)
+  bar.cleanup.push(() => screen.disconnect(id))
   update()
   return widget
 }
 
-function battery() {
+function battery(bar: BarContext) {
   const power = Battery.get_default()
-  const item = indicator("battery", "battery-missing-symbolic")
+  const item = indicator(bar, "battery", "battery-missing-symbolic")
   item.box.visible = false
   if (!power) return item.box
   function update() {
@@ -266,58 +288,114 @@ function battery() {
     if (!charging && level <= 15) item.box.add_css_class("critical")
     else item.box.remove_css_class("critical")
   }
-  power.connect("notify", update)
+  const id = power.connect("notify", update)
+  bar.cleanup.push(() => power.disconnect(id))
   update()
   return item.box
 }
 
-function dateTime() {
-  const date = indicator("date", "x-office-calendar-symbolic")
-  const time = indicator("clock", "preferences-system-time-symbolic")
+function dateTime(bar: BarContext) {
+  const date = indicator(bar, "date", "x-office-calendar-symbolic")
+  const time = indicator(bar, "clock", "preferences-system-time-symbolic")
+  const dateFormat = bar.orientation === Gtk.Orientation.VERTICAL ? "%a\n%b %d" : "%a %b %d"
   const calendar = new Gtk.Calendar()
   const menu = new Gtk.MenuButton({
     child: date.box,
-    popover: new Gtk.Popover({ child: calendar, position: Gtk.PositionType.BOTTOM }),
+    popover: new Gtk.Popover({ child: calendar, position: bar.popoverPosition }),
     css_classes: ["menu-control"],
     tooltip_text: "Open calendar",
   })
   function update() {
     const now = GLib.DateTime.new_now_local()
-    date.text(now.format("%a %b %d") ?? "")
+    date.text(now.format(dateFormat) ?? "")
     time.text(now.format("%H:%M") ?? "")
   }
   // Reopen the calendar on the current day, even after the bar runs overnight.
   menu.popover?.connect("show", () => calendar.select_day(GLib.DateTime.new_now_local()))
   update()
   const timer = interval(1000, update)
-  app.connect("shutdown", () => timer.cancel())
+  bar.cleanup.push(() => timer.cancel())
   return [menu, time.box] as const
 }
 
-function buildBar() {
-  const monitors = app.get_monitors()
-  const monitor = monitors.find((m) => m.get_connector() === "eDP-1") ?? monitors[0]
-  if (!monitor) throw new Error("No monitor available for the Catppuccin bar")
+function buildBar(monitor: Gdk.Monitor, vertical: boolean) {
+  const bar: BarContext = {
+    orientation: vertical ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL,
+    popoverPosition: vertical ? Gtk.PositionType.RIGHT : Gtk.PositionType.BOTTOM,
+    cleanup: [],
+  }
+  const anchor = Astal.WindowAnchor
   const window = new Astal.Window({
     application: app,
     name: "catppuccin-bar",
     namespace: "catppuccin-bar",
     gdkmonitor: monitor,
-    anchor: Astal.WindowAnchor.TOP | Astal.WindowAnchor.LEFT | Astal.WindowAnchor.RIGHT,
+    anchor: anchor.TOP | anchor.LEFT | (vertical ? anchor.BOTTOM : anchor.RIGHT),
     layer: Astal.Layer.TOP,
     exclusivity: Astal.Exclusivity.EXCLUSIVE,
   })
-  // The 16-inch MacBook Pro's notch is 74 panel pixels, or 49 logical pixels at 1.5×.
-  const layout = new Gtk.CenterBox({ css_classes: ["bar"], height_request: 42 })
-  layout.set_start_widget(workspaceSwitcher(monitor.get_connector()))
-  const right = new Gtk.Box({ spacing: 8, halign: Gtk.Align.END })
-  const light = brightness()
-  const [date, clock] = dateTime()
-  right.append(capsule(bluetoothStatus(), networkStatus()))
-  right.append(capsule(sound(), ...(light ? [light] : []), battery(), date, clock))
-  layout.set_end_widget(right)
+  window.add_css_class("catppuccin-bar")
+  const layout = new Gtk.CenterBox({
+    orientation: bar.orientation,
+    css_classes: ["bar", vertical ? "sidebar" : "topbar"],
+    ...(vertical ? { width_request: 68 } : { height_request: 42 }),
+  })
+  layout.set_start_widget(workspaceSwitcher(monitor.get_connector(), bar))
+  const status = new Gtk.Box({ orientation: bar.orientation, spacing: 8 })
+  const light = brightness(bar)
+  const [date, clock] = dateTime(bar)
+  status.append(capsule(bar, bluetoothStatus(bar), networkStatus(bar)))
+  status.append(capsule(bar, sound(bar), ...(light ? [light] : []), battery(bar), date, clock))
+  layout.set_end_widget(status)
   window.set_child(layout)
   window.present()
+
+  return () => {
+    for (const dispose of bar.cleanup) dispose()
+    window.destroy()
+  }
 }
 
-app.start({ instanceName: "catppuccin-bar", css: `${Object.hasOwn(palettes, flavor) ? palettes[flavor] : mocha}\n${style}`, main: buildBar })
+function watchMonitor(monitor: Gdk.Monitor) {
+  let vertical: boolean | undefined
+  let dispose: (() => void) | undefined
+  function syncGeometry() {
+    const { width, height } = monitor.get_geometry()
+    if (height <= 0 || width <= 0) return
+    const nextVertical = width / height >= ultrawideAspectRatio
+    if (nextVertical === vertical) return
+    dispose?.()
+    vertical = nextVertical
+    dispose = buildBar(monitor, vertical)
+  }
+  const id = monitor.connect("notify::geometry", syncGeometry)
+  syncGeometry()
+  return () => {
+    monitor.disconnect(id)
+    dispose?.()
+  }
+}
+
+function startBars() {
+  const bars = new Map<Gdk.Monitor, () => void>()
+  function syncMonitors() {
+    const monitors = new Set(app.get_monitors())
+    for (const [monitor, dispose] of bars) {
+      if (monitors.has(monitor)) continue
+      bars.delete(monitor)
+      dispose()
+    }
+    for (const monitor of monitors) {
+      if (!bars.has(monitor)) bars.set(monitor, watchMonitor(monitor))
+    }
+  }
+  const id = app.connect("notify::monitors", syncMonitors)
+  app.connect("shutdown", () => {
+    app.disconnect(id)
+    for (const dispose of bars.values()) dispose()
+    bars.clear()
+  })
+  syncMonitors()
+}
+
+app.start({ instanceName: "catppuccin-bar", css: `${Object.hasOwn(palettes, flavor) ? palettes[flavor] : mocha}\n${style}`, main: startBars })
