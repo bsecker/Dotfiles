@@ -24,8 +24,9 @@ in
 
   # Match PC modifier positions on the Apple keyboard, otherwise it
   # defaults to using cmd key as the niri button, quite annoying
+  # same thing for switching control + fn
   boot.extraModprobeConfig = ''
-    options hid_apple swap_opt_cmd=1
+    options hid_apple swap_opt_cmd=1 swap_fn_leftctrl=1
   '';
 
   aurora.firstboot.passwordHooks = false;
