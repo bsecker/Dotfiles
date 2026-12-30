@@ -69,71 +69,74 @@ in
     nodejs # Mason needs npm to install LSP servers (yaml-ls, pyright, dockerfile-ls, etc.)
   ];
 
-  programs.home-manager.enable = true;
-  programs.worktrunk = {
-    enable = true;
-    package = pkgs-unstable.worktrunk;
-    enableZshIntegration = true;
-  };
-  programs.direnv = {
-    enable = true;
-    nix-direnv.enable = true;
-    enableZshIntegration = true;
-  };
-  programs.opencode = {
-    enable = true;
-    package = pkgs-unstable.opencode.overrideAttrs (oldAttrs: {
-      # Correct the dependency hash for OpenCode 2.3.0 in the pinned nixpkgs.
-      node_modules = oldAttrs.node_modules.overrideAttrs {
-        outputHash = "sha256-6YbmA85jk5ag43cukmb+XNTEmxijyXZQ6SA8fFNa9Ks=";
-      };
-    });
-    enableMcpIntegration = true;
-    cli = {
-      session = {
-        thinking = "show";
-      };
-    };
-    mutableSettings = true;
-    web.enable = true;
-  };
-
   xdg.configFile."opencode" = {
     source = ../../xdg/opencode;
     recursive = true;
     force = true;
   };
 
-  programs.git = {
-    enable = true;
-    lfs.enable = true;
-    settings = {
-      alias.s = "town switch";
-      user = {
-        name = "Benjamin Secker";
-        email = gitEmail;
-      };
-      push.autoSetupRemote = true;
-    };
-  };
-
-  # use difftastic within lazygit
-  programs.lazygit = {
-    enable = true;
-    settings.git.diffRenderers = [
-      {
-        type = "extDiff";
-        command = "${pkgs.difftastic}/bin/difft --color=always --background={{colorScheme}} --context={{diffContext}} --width={{width}}";
-      }
-    ];
-  };
-
-  programs.difftastic = {
-    enable = true;
-    git.enable = true;
-  };
-
   programs = {
+    home-manager.enable = true;
+
+    worktrunk = {
+      enable = true;
+      package = pkgs-unstable.worktrunk;
+      enableZshIntegration = true;
+    };
+
+    direnv = {
+      enable = true;
+      nix-direnv.enable = true;
+      enableZshIntegration = true;
+    };
+
+    opencode = {
+      enable = true;
+      package = pkgs-unstable.opencode.overrideAttrs (oldAttrs: {
+        # Correct the dependency hash for OpenCode 2.3.0 in the pinned nixpkgs.
+        node_modules = oldAttrs.node_modules.overrideAttrs {
+          outputHash = "sha256-6YbmA85jk5ag43cukmb+XNTEmxijyXZQ6SA8fFNa9Ks=";
+        };
+      });
+      enableMcpIntegration = true;
+      cli = {
+        session = {
+          thinking = "show";
+        };
+      };
+      mutableSettings = true;
+      web.enable = true;
+    };
+
+    git = {
+      enable = true;
+      lfs.enable = true;
+      settings = {
+        alias.s = "town switch";
+        user = {
+          name = "Benjamin Secker";
+          email = gitEmail;
+        };
+        push.autoSetupRemote = true;
+      };
+    };
+
+    # use difftastic within lazygit
+    lazygit = {
+      enable = true;
+      settings.git.diffRenderers = [
+        {
+          type = "extDiff";
+          command = "${pkgs.difftastic}/bin/difft --color=always --background={{colorScheme}} --context={{diffContext}} --width={{width}}";
+        }
+      ];
+    };
+
+    difftastic = {
+      enable = true;
+      git.enable = true;
+    };
+
     fzf = {
       enable = true;
       enableZshIntegration = true;

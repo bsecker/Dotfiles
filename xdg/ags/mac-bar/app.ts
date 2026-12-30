@@ -157,7 +157,7 @@ function buildBar() {
   layout.set_end_widget(right)
   window.set_child(layout)
 
-  const apple = button("", "Applications · Right-click for power options", () => run("fuzzel"))
+  const apple = button("", "Applications · Right-click for power options", () => run("vicinae", "toggle"))
   apple.add_css_class("apple")
   onRightClick(apple, () => run(`${scripts}/power_menu.sh`))
   const focused = label("")

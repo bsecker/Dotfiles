@@ -22,6 +22,8 @@
       inputs.nixpkgs.follows = "aurora/nixpkgs";
     };
     luciole.url = "github:noctalia-dev/luciole";
+    # Keep Vicinae's upstream nixpkgs pin so its Cachix builds can be reused.
+    vicinae.url = "github:vicinaehq/vicinae";
     zen-browser = {
       url = "github:0xc000022070/zen-browser-flake";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -63,6 +65,7 @@
         home-manager.nixosModules.home-manager
         homeManagerIntegration
         { home-manager.extraSpecialArgs = {
+            inherit inputs;
             pkgs-unstable = unstableFor system;
           };
         }
@@ -78,6 +81,7 @@
 
       };
       extraSpecialArgs = {
+        inherit inputs;
         pkgs-unstable = unstableFor system;
       };
       modules = [

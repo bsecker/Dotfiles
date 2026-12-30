@@ -8,6 +8,7 @@ in
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")
     ../modules/nixos/niri-session.nix
+    ../modules/nixos/vicinae.nix
     ../modules/nixos/heos-speakers.nix
   ];
 

@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=Chromium daemon
-# this file basically exists to hide the chromium daemon as it causes fuzzel to show chromium twice
+# Hide the Chromium daemon so launchers only show Chromium once.
 Hidden=true

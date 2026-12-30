@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 let
   # wallPaper = "Dotfiles/wallpapers/city-japan-artwork.jpg";
   # wallPaper = "Dotfiles/wallpapers/cloudy-landscape.jpg";
@@ -45,6 +45,8 @@ let
   });
 in
 {
+  imports = [ inputs.vicinae.homeManagerModules.default ];
+
   options.dotfiles.niri = {
     hostConfig = lib.mkOption {
       type = lib.types.path;
@@ -71,7 +73,6 @@ in
   config = {
     home.packages = with pkgs; [
       kitty
-      fuzzel
       pavucontrol
       playerctl
       mako
@@ -143,7 +144,14 @@ in
       source = link "xdg/waybar/scripts";
     };
     xdg.configFile."mako".source = ../../xdg/mako;
-    xdg.configFile."fuzzel/fuzzel.ini".source = ../../xdg/fuzzel/fuzzel.ini;
+    programs.vicinae = {
+      enable = true;
+      settings.telemetry.system_info = false;
+      systemd = {
+        enable = true;
+        environment.USE_LAYER_SHELL = 1;
+      };
+    };
     programs.hyprlock = {
       enable = true;
       extraConfig = builtins.replaceStrings

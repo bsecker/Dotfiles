@@ -330,7 +330,7 @@ binds {
     // Kitty is installed through Home Manager on Linux.
     Mod+Return hotkey-overlay-title="Open a Terminal: kitty" { spawn "kitty"; }
     Mod+Shift+Return hotkey-overlay-title="Open a Terminal stacked in the current column: kitty" { spawn-sh "kitty & sleep 0.3; niri msg action focus-window-previous; niri msg action consume-window-into-column; niri msg action focus-window-bottom"; }
-    Mod+Space hotkey-overlay-title="Run an Application: fuzzel" { spawn "fuzzel"; }
+    Mod+Space repeat=false hotkey-overlay-title="Toggle Vicinae" { spawn "vicinae" "toggle"; }
     Super+Alt+L hotkey-overlay-title="Lock the Screen: Hyprlock" { spawn "systemctl" "--user" "start" "hyprlock.service"; }
 
     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.

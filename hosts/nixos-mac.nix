@@ -7,6 +7,7 @@ in
   imports = [
     ../modules/nixos/aurora.nix
     ../modules/nixos/niri-session.nix
+    ../modules/nixos/vicinae.nix
   ];
 
   # Aurora installer profile and filesystem identities. Preserve these values

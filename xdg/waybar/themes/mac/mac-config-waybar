@@ -20,7 +20,7 @@
   "custom/apple": {
     "format": "",
     "tooltip-format": "Applications · Right-click for power options",
-    "on-click": "fuzzel",
+    "on-click": "vicinae toggle",
     "on-click-right": "$HOME/Dotfiles/xdg/waybar/scripts/power_menu.sh"
   },
   "niri/window": {
