@@ -1,4 +1,4 @@
-{ inputs, lib, pkgs, ... }:
+{ lib, ... }:
 let
   username = "benjamin";
   homeDir = "/home/${username}";
@@ -55,7 +55,6 @@ in
     imports = [
       ../modules/home/linux.nix
       ../modules/home/niri.nix
-      (import ../modules/home/catppuccin-bar.nix inputs.ags.packages.${pkgs.stdenv.hostPlatform.system})
     ];
     dotfiles.niri.hostConfig = ../xdg/niri/nixos-mac.kdl;
     dotfiles.niri.agsFlavor = "mocha";

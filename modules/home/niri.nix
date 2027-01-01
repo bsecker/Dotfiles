@@ -50,6 +50,8 @@ let
   });
 in
 {
+  imports = [ ./catppuccin-bar.nix ];
+
   options.dotfiles.niri = {
     hostConfig = lib.mkOption {
       type = lib.types.path;

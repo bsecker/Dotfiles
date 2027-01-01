@@ -11,11 +11,6 @@ output "Samsung Electric Company LS49AG95 HNTW500047" {
     position x=2560 y=0
 }
 
-// give the mac some rounded windows, because everything else is round so why not
-window-rule {
-    geometry-corner-radius 12
-    clip-to-geometry true
-}
 
 binds {
     XF86MonBrightnessUp allow-when-locked=true { spawn "brightnessctl" "--device=apple-panel-bl" "set" "+5%"; }

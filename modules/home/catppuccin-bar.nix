@@ -1,5 +1,6 @@
-ags: { config, lib, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 let
+  ags = inputs.ags.packages.${pkgs.stdenv.hostPlatform.system};
   cfg = config.dotfiles.niri;
   runtime = ags.ags.override {
     extraPackages = with ags; [ battery bluetooth brightness network wireplumber ];

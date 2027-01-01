@@ -310,6 +310,12 @@ window-rule {
     // block-out-from "screencast"
 }
 
+// give things rounded corners
+window-rule {
+    geometry-corner-radius 12
+    clip-to-geometry true
+}
+
 
 binds {
     // Keys consist of modifiers separated by + signs, followed by an XKB key name
