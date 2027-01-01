@@ -24,6 +24,12 @@
     luciole.url = "github:noctalia-dev/luciole";
     # Keep Vicinae's upstream nixpkgs pin so its Cachix builds can be reused.
     vicinae.url = "github:vicinaehq/vicinae";
+    vicinae-extensions = {
+      url = "github:vicinaehq/extensions";
+      inputs.nixpkgs.follows = "vicinae/nixpkgs";
+      inputs.systems.follows = "vicinae/systems";
+      inputs.vicinae.follows = "vicinae";
+    };
     zen-browser = {
       url = "github:0xc000022070/zen-browser-flake";
       inputs.nixpkgs.follows = "nixpkgs";

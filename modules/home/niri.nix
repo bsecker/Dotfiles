@@ -6,6 +6,11 @@ let
   cfg = config.dotfiles.niri;
   dotfiles = "${config.home.homeDirectory}/Dotfiles";
   link = path: config.lib.file.mkOutOfStoreSymlink "${dotfiles}/${path}";
+  # Keep store IDs so shortcuts and extension data work across install methods.
+  vicinaeStoreExtension = name: pkgs.symlinkJoin {
+    name = "store.vicinae.${name}";
+    paths = [ inputs.vicinae-extensions.packages.${pkgs.stdenv.hostPlatform.system}.${name} ];
+  };
   pomodoro = pkgs.writeShellScriptBin "pomodoro" ''
     exec ${pkgs.python3.withPackages (pythonPackages: [ pythonPackages.evdev ])}/bin/python ${dotfiles}/xdg/pomodoro/pomodoro.py "$@"
   '';
@@ -45,8 +50,6 @@ let
   });
 in
 {
-  imports = [ inputs.vicinae.homeManagerModules.default ];
-
   options.dotfiles.niri = {
     hostConfig = lib.mkOption {
       type = lib.types.path;
@@ -146,10 +149,30 @@ in
     xdg.configFile."mako".source = ../../xdg/mako;
     programs.vicinae = {
       enable = true;
-      settings.telemetry.system_info = false;
-      systemd = {
-        enable = true;
-        environment.USE_LAYER_SHELL = 1;
+      package = inputs.vicinae.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      mutableSettings = false;
+      systemd.enable = true;
+      extensions = map vicinaeStoreExtension [
+        "kde-connect"
+        "nix"
+      ];
+      settings = {
+        "$schema" = "https://vicinae.com/schemas/config.json";
+        theme.dark.name = "catppuccin-macchiato";
+        launcher_window = {
+          dim_background = true;
+          layer_shell.enabled = true;
+        };
+        providers.ai.preferences = {
+          providers.opencode = {
+            type = "opencode";
+            fields = {};
+          };
+          defaultModel = "opencode:openai/gpt-6-luna";
+          instructions = "";
+          enableTools = true;
+        };
+        telemetry.system_info = false;
       };
     };
     programs.hyprlock = {
